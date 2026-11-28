@@ -89,3 +89,6 @@ Clipboard: nothing half-done. No owner test is pending for my work.
 Planned/decided, not built: E1.22 picker picture look (D105); keyboard mini add form (D31, only the app's add screen exists); weekly KeePassDX release watcher workflow (D48, no workflow yet); several vaults (D52, later).
 Small gaps: restore from the bin goes to the main folder; no move-entry screen; no entry history view/restore. Phase 4 follow-ups: chip look per theme, 'Search vault...' next to wrong matches, tie an entry to the app when filled via Search.
 Ideas (ask first): duplicate finder + local password health report (reused/weak/old, no network) for after the 3-account import; passkeys (big); direct transfer from Google via Credential Exchange (check if the vault can receive it); clipboard history encryption (owner asked for it later). Unknown: the owner's second 'extra thing' (only the fingerprint button reached me).
+
+## ROUND 3 (D106, owner 2026-11-29) - steps
+E1.22 [ ] picker picture look | E1.24 [ ] small gaps (restore to original folder, Move, History) | E1.25 [ ] mini add form + Search item after matches | E1.26 [ ] release watcher | E1.27 [ ] several vaults | E1.28 [ ] vault check | E1.29 [ ] direct transfer | E1.30 [ ] passkeys. Each: compile_check, push, CI app + engine, Needs user test item.
