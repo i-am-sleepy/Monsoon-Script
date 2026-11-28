@@ -113,7 +113,12 @@ internal class EntryActivity : VaultBaseActivity() {
             c.add(infoRow(getString(R.string.vault_modified), fmt.format(Date(d.summary.modified))))
             c.add(infoRow(getString(R.string.vault_created_on), fmt.format(Date(d.created))))
             d.expires?.let { c.add(infoRow(getString(R.string.vault_expires), fmt.format(Date(it)))) }
-            if (d.historyCount > 0) c.add(infoRow(getString(R.string.vault_history), resources.getQuantityString(R.plurals.vault_old_versions, d.historyCount, d.historyCount)))
+            if (d.historyCount > 0) {
+                c.add(buttonRow(getString(R.string.vault_history), resources.getQuantityString(R.plurals.vault_old_versions, d.historyCount, d.historyCount)) {
+                    startActivity(EntryHistoryActivity.intent(this@EntryActivity, entryId))
+                })
+            }
+            c.add(buttonRow(getString(R.string.vault_move_to_folder), null) { askMoveEntry(entryId, d.summary.groupId) { load() } }) // from the bin too: that is a restore into a folder of choice
         }
         setContentView(page.root)
     }

@@ -890,4 +890,69 @@ class VaultSessionTest {
         ro.open(store(), pw, null, readOnly = true)
         expectError(VaultError.READ_ONLY) { ro.importLogins(csv(googleCsv), "X") }
     }
+
+    // ---------------------------------------------------------------- restore to the original folder, folder list, older versions (E1.24)
+
+    @Test
+    fun restoreGoesBackToTheFolderTheEntryWasDeletedFrom() {
+        val s = newVault()
+        val work = s.createGroup(s.info().rootId, "Work").id!!
+        val id = s.saveEntry(draft("A", work)).id!!
+        s.deleteEntry(id)
+        assertEquals(s.info().recycleBinId, s.entry(id).summary.groupId)
+        s.restoreEntry(id)
+        assertEquals(work, s.entry(id).summary.groupId)
+        s.lock()
+        assertEquals(work, openVault().entry(id).summary.groupId)
+    }
+
+    @Test
+    fun restoreFallsBackToTheRootWhenTheFolderIsGone() {
+        val s = newVault()
+        val root = s.info().rootId
+        val work = s.createGroup(root, "Work").id!!
+        val id = s.saveEntry(draft("A", work)).id!!
+        s.deleteEntry(id)
+        s.deleteGroup(work)
+        s.restoreEntry(id)
+        assertEquals(root, s.entry(id).summary.groupId)
+    }
+
+    @Test
+    fun foldersListTheRootFirstAndLeaveOutTheRecycleBin() {
+        val s = newVault()
+        val root = s.info().rootId
+        val b = s.createGroup(root, "B").id!!
+        s.createGroup(root, "A")
+        s.createGroup(b, "B1")
+        s.deleteEntry(s.saveEntry(draft("x", root)).id!!) // makes the recycle bin
+        val f = s.folders()
+        assertEquals(root, f[0].id)
+        assertEquals(0, f[0].depth)
+        assertEquals(listOf("A", "B", "B1"), f.drop(1).map { it.name })
+        assertEquals(listOf(1, 1, 2), f.drop(1).map { it.depth })
+    }
+
+    @Test
+    fun anOlderVersionCanBeReadAndRestoredWithoutLosingTheCurrentOne() {
+        val s = newVault()
+        val root = s.info().rootId
+        val id = s.saveEntry(draft("A", root, password = "first")).id!!
+        s.saveEntry(draft("A2", root, id = id, password = "second", notes = "n2"))
+        s.saveEntry(draft("A3", root, id = id, password = "third"))
+        val versions = s.history(id)
+        assertEquals(2, versions.size)
+        val oldest = versions.single { it.title == "A" }
+        assertEquals("first", String(s.historyPassword(id, oldest.index)))
+        assertEquals("A", s.historyEntry(id, oldest.index).summary.title)
+        assertEquals("n2", s.historyEntry(id, versions.single { it.title == "A2" }.index).notes)
+        s.restoreVersion(id, oldest.index)
+        assertEquals("A", s.entry(id).summary.title)
+        assertEquals("first", String(s.password(id)))
+        assertEquals(3, s.entry(id).historyCount) // what it was before (A3) is in the history now
+        assertTrue(s.history(id).any { it.title == "A3" })
+        expectError(VaultError.NOT_FOUND) { s.historyEntry(id, 99) }
+        s.lock()
+        assertEquals("A", openVault().entry(id).summary.title)
+    }
 }

@@ -619,7 +619,8 @@ internal class VaultMainActivity : VaultBaseActivity() {
                 m.add(0, 3, 2, R.string.vault_restore)
                 m.add(0, 4, 3, R.string.vault_delete_forever)
             } else {
-                m.add(0, 5, 2, R.string.vault_delete_entry)
+                m.add(0, 8, 2, R.string.vault_move_to_folder)
+                m.add(0, 5, 3, R.string.vault_delete_entry)
             }
         } else if (g != null && !item.isBin) {
             m.add(0, 6, 0, R.string.vault_rename_folder)
@@ -632,6 +633,7 @@ internal class VaultMainActivity : VaultBaseActivity() {
                 3 -> restore(e!!)
                 4 -> confirmDeleteForever(e!!)
                 5 -> deleteEntry(e!!)
+                8 -> askMoveEntry(e!!.id, e.groupId) { if (query.isNotEmpty()) runSearch() else reload() }
                 6 -> askFolderName(R.string.vault_rename_folder, g!!.name) { name -> renameFolder(g.id, name) }
                 7 -> confirmDeleteFolder(g!!, leaveAfter = false)
             }
@@ -673,9 +675,9 @@ internal class VaultMainActivity : VaultBaseActivity() {
         }
     }
 
+    /** Back into the folder it was deleted from (E1.24), the main folder when that folder is gone. */
     private fun restore(e: EntrySummary) {
-        val root = info?.rootId ?: return
-        change(R.string.vault_saving, { it.moveEntry(e.id, root) }) {
+        change(R.string.vault_saving, { it.restoreEntry(e.id) }) {
             Toast.makeText(this, R.string.vault_restored, Toast.LENGTH_SHORT).show()
             if (query.isNotEmpty()) runSearch() else reload()
         }

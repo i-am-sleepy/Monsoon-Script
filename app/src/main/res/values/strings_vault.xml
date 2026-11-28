@@ -69,7 +69,7 @@
     <string name="vault_entry_deleted">\"%1$s\" deleted</string>
     <string name="vault_undo">Undo</string>
     <string name="vault_undo_failed">Could not undo. Look in the Recycle Bin.</string>
-    <string name="vault_restore">Restore to the main folder</string>
+    <string name="vault_restore">Restore</string>
     <string name="vault_restored">Restored</string>
     <string name="vault_copy_password">Copy password</string>
     <string name="vault_copy_username">Copy user name</string>
@@ -314,4 +314,21 @@
     <string name="import_not_deleted">The file could not be deleted from here. Please delete it yourself (Files > Downloads): it holds your passwords in plain text.</string>
     <string name="import_another">Import another file</string>
     <string name="import_close">Done</string>
+
+    <!-- Move to folder, older versions (E1.24) -->
+    <string name="vault_move_to_folder">Move to folder…</string>
+    <string name="vault_move_title">Move to</string>
+    <string name="vault_moved">Moved to %1$s</string>
+    <string name="vault_move_none">There is no other folder to move it to.</string>
+    <string name="vault_main_folder_name">Main folder</string>
+    <string name="vault_history_title">History</string>
+    <string name="vault_history_empty">There are no older versions.</string>
+    <string name="vault_history_note">An older version is kept each time you save a change. Restoring one brings its fields back; the current ones go into the history, so you can always go back. Attached files are not part of it.</string>
+    <string name="vault_history_restore">Restore this version</string>
+    <string name="vault_history_restore_title">Restore this version?</string>
+    <string name="vault_history_restore_text">The entry gets the fields of this version. What it is now stays in the history.</string>
+    <string name="vault_history_restored">Version restored</string>
+    <string name="vault_history_show">Show password</string>
+    <string name="vault_history_hide">Hide password</string>
+    <string name="vault_history_version">%1$s</string>
 </resources>

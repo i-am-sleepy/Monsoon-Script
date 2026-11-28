@@ -6,7 +6,9 @@ import com.monsoonscript.vault.Change;
 import com.monsoonscript.vault.EntryDetail;
 import com.monsoonscript.vault.EntryDraft;
 import com.monsoonscript.vault.EntrySummary;
+import com.monsoonscript.vault.FolderItem;
 import com.monsoonscript.vault.GroupListing;
+import com.monsoonscript.vault.HistoryItem;
 import com.monsoonscript.vault.ImportResult;
 import com.monsoonscript.vault.OtpCode;
 import com.monsoonscript.vault.VaultInfo;
@@ -51,6 +53,17 @@ interface IVault {
     Change saveEntry(in EntryDraft draft);
     Change deleteEntry(String id);
     Change moveEntry(String id, String groupId);
+    /** Takes an entry out of the recycle bin and puts it back into the folder it was deleted from, or the root when that folder is gone (E1.24). */
+    Change restoreEntry(String id);
+    /** Every folder, the root first, indented by depth, without the recycle bin: the places for "Move to folder" (E1.24). */
+    List<FolderItem> folders();
+    /** The older versions of an entry, newest first (E1.24). */
+    List<HistoryItem> history(String id);
+    /** One older version, read only; the password is not in it, see historyPassword. */
+    EntryDetail historyEntry(String id, int index);
+    char[] historyPassword(String id, int index);
+    /** Makes an older version the entry's current one; what it was before goes into the history first, so nothing is lost. Attached files stay as they are. */
+    Change restoreVersion(String id, int index);
     Change createGroup(String parentId, String name);
     Change renameGroup(String id, String name);
     Change deleteGroup(String id);

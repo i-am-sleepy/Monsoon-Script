@@ -343,20 +343,108 @@ class VaultSession(
     @Synchronized
     fun entry(id: String): EntryDetail {
         val d = requireDb()
-        val e = entryById(d, id)
-        return EntryDetail(
-            summary = summary(e),
-            notes = e.notes,
-            fields = e.getExtraFields().filter { it.name != OTP_FIELD }.map { f ->
-                val protect = f.protectedValue.isProtected
-                FieldItem(f.name, if (protect) null else f.protectedValue.toString(), protect)
-            },
-            created = e.creationTime.toMilliseconds(),
-            expires = if (e.expires) e.expiryTime.toMilliseconds() else null,
-            historyCount = e.getHistory().size,
-            attachments = e.getAttachments(d.attachmentPool, false).map { AttachmentItem(it.name, it.binaryData.getSize()) }.sortedBy { it.name.lowercase() },
-            otp = otpKindOf(e),
-        )
+        return detailOf(d, entryById(d, id))
+    }
+
+    private fun detailOf(d: DatabaseInfo, e: Entry): EntryDetail = EntryDetail(
+        summary = summary(e),
+        notes = e.notes,
+        fields = e.getExtraFields().filter { it.name != OTP_FIELD }.map { f ->
+            val protect = f.protectedValue.isProtected
+            FieldItem(f.name, if (protect) null else f.protectedValue.toString(), protect)
+        },
+        created = e.creationTime.toMilliseconds(),
+        expires = if (e.expires) e.expiryTime.toMilliseconds() else null,
+        historyCount = if (e.isHistoric()) 0 else e.getHistory().size,
+        attachments = e.getAttachments(d.attachmentPool, false).map { AttachmentItem(it.name, it.binaryData.getSize()) }.sortedBy { it.name.lowercase() },
+        otp = otpKindOf(e),
+    )
+
+    // ---------------------------------------------------------------- older versions of an entry, moving, restoring (E1.24)
+
+    private fun versionOf(e: Entry, index: Int): Entry = e.getHistory().getOrNull(index) ?: throw VaultException(VaultError.NOT_FOUND, "That older version is gone")
+
+    /** The older versions of the entry, newest first. */
+    @Synchronized
+    fun history(id: String): List<HistoryItem> =
+        entryById(requireDb(), id).getHistory().mapIndexed { i, h ->
+            HistoryItem(i, h.lastModificationTime.toMilliseconds(), h.title.ifBlank { h.username.ifBlank { h.url } }, h.username)
+        }.sortedByDescending { it.modified }
+
+    /** One older version for reading (no password in it, see [historyPassword]). */
+    @Synchronized
+    fun historyEntry(id: String, index: Int): EntryDetail {
+        val d = requireDb()
+        return detailOf(d, versionOf(entryById(d, id), index))
+    }
+
+    @Synchronized
+    fun historyPassword(id: String, index: Int): CharArray = versionOf(entryById(requireDb(), id), index).password.copyOf()
+
+    /**
+     * Makes the older version the entry's current one, the way KeePassDX does it: the normal update, so what the entry was until now goes into the history first.
+     * The attached files stay as they are (only the fields come back).
+     */
+    @Synchronized
+    fun restoreVersion(id: String, index: Int): Change {
+        val d = requireWritable()
+        val old = entryById(d, id)
+        val version = versionOf(old, index)
+        val updated = Entry(old)
+        updated.removeAllFields()
+        updated.addExtraFields(version.getExtraFields().map { Field(it.name, ProtectedString(it.protectedValue.isProtected, it.protectedValue.toString())) })
+        updated.title = version.title
+        updated.username = version.username
+        updated.password = version.password.copyOf()
+        updated.url = version.url
+        updated.notes = version.notes
+        updated.addParentFrom(old)
+        updated.clearHistory()
+        old.getHistory().forEach { updated.addEntryToHistory(it) }
+        updated.touch(modified = true, touchParents = true)
+        updated.addEntryToHistory(Entry(old, copyHistory = false))
+        d.removeOldestEntryHistory(updated, d.attachmentPool)
+        d.updateEntry(updated)
+        return changed(id)
+    }
+
+    /** Every folder, the root first, sub-folders by name; the recycle bin and what is inside it are left out. */
+    @Synchronized
+    fun folders(): List<FolderItem> {
+        val d = requireDb()
+        val root = d.rootGroup ?: throw VaultException(VaultError.INTERNAL, "The vault has no root folder")
+        val bin = binId(d)
+        val out = ArrayList<FolderItem>()
+        fun walkFolders(g: Group, depth: Int) {
+            out.add(FolderItem(idOf(g.nodeId), g.title, depth))
+            g.getChildGroups().filter { idOf(it.nodeId) != bin }.sortedBy { it.title.lowercase() }.forEach { walkFolders(it, depth + 1) }
+        }
+        walkFolders(root, 0)
+        return out
+    }
+
+    /** Out of the recycle bin and back into the folder the entry was deleted from; the root when that folder no longer exists (or is itself in the bin). */
+    @Synchronized
+    fun restoreEntry(id: String): Change {
+        val d = requireWritable()
+        val entry = entryById(d, id)
+        val bin = binId(d)
+        val previous = entry.previousParentGroup
+        val back = if (previous.mostSignificantBits == 0L && previous.leastSignificantBits == 0L) null else d.getGroupById(NodeIdUUID(previous))
+        val target = back?.takeIf { !isInBin(it, bin) } ?: d.rootGroup ?: throw VaultException(VaultError.INTERNAL, "The vault has no root folder")
+        entry.touch(modified = true, touchParents = true)
+        d.moveEntryTo(entry, target)
+        return changed(id)
+    }
+
+    private fun isInBin(g: Group, bin: String?): Boolean {
+        if (bin == null) return false
+        var current: Group? = g
+        while (current != null) {
+            if (idOf(current.nodeId) == bin) return true
+            current = current.parent
+        }
+        return false
     }
 
     /**

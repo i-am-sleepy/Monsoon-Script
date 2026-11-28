@@ -126,6 +126,33 @@ internal abstract class VaultBaseActivity : ThemedActivity() {
         }
     }
 
+    /**
+     * "Move to folder…" (E1.24): lists every folder except the one the entry is in (sub-folders indented); the pick is saved at once and [done] runs after it.
+     * The recycle bin is not offered (deleting is its own action).
+     */
+    protected fun askMoveEntry(entryId: String, currentGroupId: String, done: () -> Unit) {
+        call({ it.folders() }) { all ->
+            val targets = all.filter { it.id != currentGroupId }
+            if (targets.isEmpty()) {
+                Toast.makeText(this, R.string.vault_move_none, Toast.LENGTH_SHORT).show()
+                return@call
+            }
+            val names = targets.map { f -> if (f.depth == 0) getString(R.string.vault_main_folder_name) else f.name }
+            val labels = targets.mapIndexed { i, f -> "\u2003".repeat(f.depth) + names[i] }.toTypedArray()
+            val dialog = AlertDialog.Builder(this)
+                .setTitle(R.string.vault_move_title)
+                .setItems(labels) { _, which ->
+                    change(R.string.vault_saving, { it.moveEntry(entryId, targets[which].id) }) {
+                        Toast.makeText(this, getString(R.string.vault_moved, names[which]), Toast.LENGTH_SHORT).show()
+                        done()
+                    }
+                }
+                .setNegativeButton(android.R.string.cancel, null)
+                .show()
+            ui.styleDialog(dialog)
+        }
+    }
+
     /** D50: the file changed elsewhere; the owner chooses what happens. [done] runs after a successful answer. */
     protected fun askConflict(done: () -> Unit) {
         val options = arrayOf(getString(R.string.vault_conflict_merge), getString(R.string.vault_conflict_overwrite), getString(R.string.vault_conflict_keep_file))

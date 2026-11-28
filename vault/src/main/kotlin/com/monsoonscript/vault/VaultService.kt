@@ -155,6 +155,12 @@ class VaultService : Service() {
         override fun renameGroup(id: String?, name: String?): Change = onEngine { session.renameGroup(need(id), need(name)) }
         override fun deleteGroup(id: String?): Change = onEngine { session.deleteGroup(need(id)) }
         override fun emptyRecycleBin(): Change = onEngine { session.emptyRecycleBin() }
+        override fun restoreEntry(id: String?): Change = onEngine { session.restoreEntry(need(id)) }
+        override fun folders(): List<FolderItem> = onEngine { session.folders() }
+        override fun history(id: String?): List<HistoryItem> = onEngine { session.history(need(id)) }
+        override fun historyEntry(id: String?, index: Int): EntryDetail = onEngine { session.historyEntry(need(id), index) }
+        override fun historyPassword(id: String?, index: Int): CharArray = onEngine { session.historyPassword(need(id), index) }
+        override fun restoreVersion(id: String?, index: Int): Change = onEngine { session.restoreVersion(need(id), index) }
         override fun importLogins(file: Uri?, folderName: String?): ImportResult = onEngine { session.importLogins(need(file), need(folderName)) }
 
         override fun retrySave(): Change = onEngine { session.retrySave() }

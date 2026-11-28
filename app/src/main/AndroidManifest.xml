@@ -183,6 +183,10 @@
             android:exported="false"
             android:label="@string/vault_backups_title" />
         <activity
+            android:name=".vault.EntryHistoryActivity"
+            android:exported="false"
+            android:label="@string/vault_history_title" />
+        <activity
             android:name=".vault.VaultImportActivity"
             android:exported="false"
             android:label="@string/import_title" />

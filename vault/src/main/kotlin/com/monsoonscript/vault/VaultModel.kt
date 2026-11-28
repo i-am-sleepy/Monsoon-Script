@@ -179,6 +179,14 @@ data class NewAttachment(
     val uri: android.net.Uri,
 ) : Parcelable
 
+/** One place an entry can be moved to (E1.24): [depth] 0 is the root (shown as the main folder), sub-folders are one deeper each. The recycle bin is never listed. */
+@Parcelize
+data class FolderItem(val id: String, val name: String, val depth: Int) : Parcelable
+
+/** One older version of an entry (E1.24). [index] is the version's place in the entry's history, to be sent back to read or restore it. */
+@Parcelize
+data class HistoryItem(val index: Int, val modified: Long, val title: String, val username: String) : Parcelable
+
 /**
  * What importing a CSV file did (E1.23, D104). [added]: new logins. [keptBoth]: new entries whose login (same site and user name) was already stored with a
  * DIFFERENT password; they carry a note, nothing was replaced. [skipped]: the same login with the same password was already there. [notLogins]: notes, cards
