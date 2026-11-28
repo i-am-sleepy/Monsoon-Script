@@ -375,7 +375,7 @@ internal class VaultPanelView(
     // ---------------------------------------------------------------- drawing
 
     override fun onDraw(canvas: Canvas) {
-        canvas.drawColor(pal.bg)
+        pal.paintPanelBackground(this, canvas) // the small-window picture look, like voice / emoji / clipboard (D103, D105)
         val showList = model.state == State.READY && rowCount > 0
         if (showList) drawList(canvas) else drawCenter(canvas, if (searching) barH else barH + chipH, if (searching) height.toFloat() else height - botH)
         if (searching) {
@@ -535,8 +535,7 @@ internal class VaultPanelView(
 
     private fun drawToolbar(c: Canvas) {
         val w = width.toFloat()
-        fillPaint.color = pal.bg
-        c.drawRect(0f, 0f, w, barH, fillPaint)
+        pal.erasePanel(this, c, 0f, 0f, w, barH, fillPaint)
         val cy = barH / 2f
         val icon = dp(22f)
         val ready = model.state == State.READY
@@ -584,8 +583,7 @@ internal class VaultPanelView(
     }
 
     private fun drawChips(c: Canvas) {
-        fillPaint.color = pal.bg
-        c.drawRect(0f, barH, width.toFloat(), barH + chipH, fillPaint)
+        pal.erasePanel(this, c, 0f, barH, width.toFloat(), barH + chipH, fillPaint)
         val cy = barH + chipH / 2f
         val ph = chipH - dp(8f)
         for (i in 0 until tabCount) {
@@ -606,8 +604,7 @@ internal class VaultPanelView(
         val w = width.toFloat()
         val h = height.toFloat()
         val y0 = h - botH
-        fillPaint.color = pal.bg
-        c.drawRect(0f, y0, w, h, fillPaint)
+        pal.erasePanel(this, c, 0f, y0, w, h, fillPaint)
         val cy = y0 + botH / 2f
         if (pressedKey == K_ABC) {
             fillPaint.color = pal.specialPressed
@@ -630,8 +627,7 @@ internal class VaultPanelView(
     /** The query bar on top while the keys sit below: back arrow, the text with a caret, an x. */
     private fun drawQueryBar(c: Canvas) {
         val w = width.toFloat()
-        fillPaint.color = pal.bg
-        c.drawRect(0f, 0f, w, barH, fillPaint)
+        pal.erasePanel(this, c, 0f, 0f, w, barH, fillPaint)
         val left = dp(10f)
         val right = w - dp(10f)
         rect.set(left, dp(5f), right, barH - dp(5f))
