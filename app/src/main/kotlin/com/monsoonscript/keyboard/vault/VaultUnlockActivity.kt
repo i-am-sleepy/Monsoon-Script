@@ -139,6 +139,15 @@ internal class VaultUnlockActivity : Activity() {
         row.addView(cancel, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { rightMargin = ui.dp(8) })
         row.addView(button, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         card.addView(row)
+        if (prefs.book.count > 1) { // several vaults (E1.27): the way to unlock another one; the keyboard asks again with the new one
+            val switch = ui.outlineButton(getString(R.string.vaults_switch)) {
+                VaultSwitcher.choose(this, ui, prefs, { next -> VaultHub.client(this).async({ it.lock() }) { next() } }, withAdd = false, onSwitched = {
+                    fp.stop()
+                    finishWith(false)
+                })
+            }
+            card.addView(switch, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = ui.dp(10) })
+        }
 
         val lp = FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP or Gravity.CENTER_HORIZONTAL)
         lp.setMargins(ui.dp(16), ui.dp(64), ui.dp(16), 0)

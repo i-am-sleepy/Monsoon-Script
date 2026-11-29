@@ -40,9 +40,17 @@
     <string name="vault_unlock_for">Enter the master password to open %1$s.</string>
     <string name="vault_unlock">Unlock</string>
     <string name="vault_unlocking">Unlocking…</string>
-    <string name="vault_other_vault">Use a different vault</string>
-    <string name="vault_other_vault_text">The app will forget this vault. The file itself is not touched, and you can open it again later.</string>
-    <string name="vault_forget_yes">Forget it</string>
+    <string name="vaults_header">Vaults</string>
+    <string name="vaults_current">Open vault. Tap to lock it.</string>
+    <string name="vaults_tap_switch">Tap to switch to this vault</string>
+    <string name="vaults_add">Add another vault</string>
+    <string name="vaults_add_summary">Create a new vault or open another file</string>
+    <string name="vaults_note">Only one vault is open at a time; the keyboard and Autofill use the open one. Long-press a vault to remove it from this list (its file is never deleted). Switching turns the fingerprint unlock off; turn it on again in the settings of the vault you switch to.</string>
+    <string name="vaults_switch">Switch vault</string>
+    <string name="vaults_add_item">Add another vault\u2026</string>
+    <string name="vaults_remove_title">Remove %1$s from the list?</string>
+    <string name="vaults_remove_text">The app forgets this vault. The file itself is not deleted or changed, and you can open it again later.</string>
+    <string name="vaults_remove_yes">Remove</string>
 
     <!-- list -->
     <string name="vault_search">Search</string>

@@ -171,10 +171,7 @@ internal class VaultCreateActivity : VaultBaseActivity() {
             fail(VaultHub.message(this, e))
         }) {
             busy.hide()
-            prefs.fileUri = uri.toString()
-            prefs.fileName = VaultHub.displayName(this, uri).ifEmpty { name }
-            prefs.writable = true
-            prefs.keyFileUri = key?.toString()
+            prefs.useVault(SavedVault(uri.toString(), VaultHub.displayName(this, uri).ifEmpty { name }, key?.toString(), true, emptyList()))
             password.clear()
             confirm.clear()
             offerAutofill()

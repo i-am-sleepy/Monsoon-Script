@@ -94,6 +94,12 @@ internal abstract class VaultBaseActivity : ThemedActivity() {
         onLocked()
     }
 
+    /** Locks the open vault, then runs [next]: the first step of everything that changes which vault is current (E1.27). */
+    protected fun lockThen(next: () -> Unit) {
+        handler.removeCallbacks(idleLock)
+        vault.async({ it.lock() }) { next() }
+    }
+
     protected val alive: Boolean get() = !isFinishing && !isDestroyed
 
     /** Runs [block] in the vault process off the main thread; [ok] gets the result on the main thread, errors go to [fail]. */

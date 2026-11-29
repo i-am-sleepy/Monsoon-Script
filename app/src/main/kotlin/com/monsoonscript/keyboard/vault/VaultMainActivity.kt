@@ -85,6 +85,19 @@ internal class VaultMainActivity : VaultBaseActivity() {
         decide()
     }
 
+    /**
+     * "Add another vault" sets the current vault aside and shows the welcome page. Leaving it without a new vault must not leave the phone with no current
+     * vault (the keyboard and Autofill would say "no vault"): the first vault set aside comes back. Choosing a file or creating a vault works the same
+     * either way: the new vault becomes current and the one that came back goes to the list.
+     */
+    override fun onStop() {
+        if (state == State.WELCOME) {
+            val book = prefs.book
+            if (book.current == null && book.others.isNotEmpty()) prefs.keep(book.switchTo(book.others.first().file))
+        }
+        super.onStop()
+    }
+
     override fun onLocked() {
         if (state == State.LIST || state == State.NONE) {
             if (prefs.hasVault) showUnlock() else showWelcome()
@@ -126,6 +139,11 @@ internal class VaultMainActivity : VaultBaseActivity() {
             page.content.add(padded(filledButton(getString(R.string.vault_create)) { startActivity(Intent(this@VaultMainActivity, VaultCreateActivity::class.java)) }))
             page.content.add(padded(outlineButton(getString(R.string.vault_open)) { pickVault() }))
             page.content.add(note(getString(R.string.vault_welcome_note)))
+            if (prefs.book.count > 0) { // another vault was set aside ("Add another vault"): the way back to it
+                page.content.add(buttonRow(getString(R.string.vaults_switch), null) {
+                    VaultSwitcher.choose(this@VaultMainActivity, ui, prefs, ::lockThen, withAdd = false, onSwitched = { showUnlock() })
+                })
+            }
         }
         setContentView(page.root)
     }
@@ -195,7 +213,9 @@ internal class VaultMainActivity : VaultBaseActivity() {
             page.content.add(padded(filledButton(getString(R.string.vault_unlock)) { unlock(field, error) })) // right under the field: the keyboard cannot hide it
             page.content.add(gap(12))
             page.content.add(keyRow)
-            page.content.add(buttonRow(getString(R.string.vault_other_vault), null) { confirmForget() })
+            page.content.add(buttonRow(getString(R.string.vaults_switch), null) {
+                VaultSwitcher.choose(this@VaultMainActivity, ui, prefs, ::lockThen, withAdd = true, onSwitched = { showUnlock() }, onAdd = { showWelcome() })
+            })
         }
         setContentView(page.root)
         startFingerprint(field, error)
@@ -282,20 +302,6 @@ internal class VaultMainActivity : VaultBaseActivity() {
                 showList()
             }
         }
-    }
-
-    private fun confirmForget() {
-        val dialog = AlertDialog.Builder(this)
-            .setTitle(R.string.vault_other_vault)
-            .setMessage(R.string.vault_other_vault_text)
-            .setPositiveButton(R.string.vault_forget_yes) { _, _ ->
-                vault.async({ it.lock() }) { }
-                prefs.forgetVault()
-                showWelcome()
-            }
-            .setNegativeButton(android.R.string.cancel, null)
-            .show()
-        ui.styleDialog(dialog)
     }
 
     // ------------------------------------------------------------------------------------------------------------------------ list
@@ -721,10 +727,7 @@ internal class VaultMainActivity : VaultBaseActivity() {
             REQ_OPEN -> if (resultCode == RESULT_OK && uri != null && data != null) {
                 val writable = VaultHub.keepAccess(this, uri, data)
                 vault.async({ it.lock() }) { } // switching files: whatever was open is locked
-                prefs.fileUri = uri.toString()
-                prefs.fileName = VaultHub.displayName(this, uri)
-                prefs.writable = writable
-                prefs.keyFileUri = null
+                prefs.useVault(SavedVault(uri.toString(), VaultHub.displayName(this, uri), null, writable, emptyList()))
                 showUnlock()
             }
             REQ_KEYFILE -> if (resultCode == RESULT_OK && uri != null && data != null) {

@@ -5,7 +5,8 @@ import android.content.SharedPreferences
 
 /**
  * What the app remembers about the vault (D35, D52): where the file is (the owner picked it with the file picker; the permission is kept by Android), its name,
- * an optional key file, and the idle time before the vault locks (D38). Never a password. One vault at a time for now (D52).
+ * an optional key file, and the idle time before the vault locks (D38). Never a password. Several vaults can be known (E1.27, D109) but only one is
+ * current, and everything else reads the plain keys below for that one; the other vaults wait in [book] as one text.
  */
 internal class VaultPrefs(context: Context) {
     private val app = context.applicationContext
@@ -65,10 +66,41 @@ internal class VaultPrefs(context: Context) {
     /** The setting "When saving a login" (E1.20): false = open the small save screen first (the default), true = save at once into the main folder. */
     val saveAtOnce: Boolean get() = raw.getInt(SAVE_KEY, 0) == 1
 
-    /** Forget which file is the vault (the file itself is not touched). */
+    /** The vaults the app knows: the current one (the plain keys above) and the others (E1.27, D109). */
+    val book: VaultBook
+        get() {
+            val f = fileUri
+            val current = if (f == null) null else SavedVault(f, fileName, keyFileUri, writable, recentIds)
+            return VaultBook(current, VaultBook.decode(raw.getString("others", "") ?: ""))
+        }
+
+    /**
+     * Keeps [b]. A different current vault turns the fingerprint off: its key and stored password belonged to the vault that was left, and the new one asks
+     * for its master password again (the switch can be turned on again in its settings).
+     */
+    fun keep(b: VaultBook) {
+        val before = fileUri
+        val c = b.current
+        val e = raw.edit()
+        if (c == null) {
+            e.remove("file").remove("name").remove("key").remove("recent").remove("writable")
+        } else {
+            e.putString("file", c.file).putString("name", c.name).putBoolean("writable", c.writable).putString("recent", c.recent.joinToString(","))
+            if (c.key != null) e.putString("key", c.key) else e.remove("key")
+        }
+        e.putString("others", VaultBook.encode(b.others))
+        if (before != c?.file) e.remove("fingerprint")
+        e.apply()
+        if (before != c?.file) FingerprintStore(app).turnOff()
+    }
+
+    /** A vault the owner just created or picked becomes the current one (a known file is only switched to). */
+    fun useVault(v: SavedVault) = keep(book.use(v))
+
+    /** Forget the current vault (the file itself is not touched); the next known vault, if any, becomes current. */
     fun forgetVault() {
-        raw.edit().remove("file").remove("name").remove("key").remove("recent").remove("fingerprint").apply()
-        FingerprintStore(app).turnOff() // the stored password belonged to that vault
+        val f = fileUri ?: return
+        keep(book.remove(f))
     }
 
     companion object {

@@ -75,7 +75,21 @@ internal class VaultSettingsActivity : VaultBaseActivity() {
                 })
             }
             c.add(buttonRow(getString(R.string.vault_lock_now), null) { lockNow() })
-            c.add(buttonRow(getString(R.string.vault_other_vault), null) { confirmForget() })
+            c.add(header(getString(R.string.vaults_header)))
+            val book = prefs.book
+            for (v in book.all) {
+                val isCurrent = v.file == book.current?.file
+                val row = buttonRow(v.name.ifEmpty { getString(R.string.vault_title) }, getString(if (isCurrent) R.string.vaults_current else R.string.vaults_tap_switch)) {
+                    if (isCurrent) lockNow() else VaultSwitcher.switchTo(prefs, v.file, ::lockThen) { finish() } // the page behind shows the unlock page of the new vault
+                }
+                row.setOnLongClickListener {
+                    VaultSwitcher.confirmRemove(this@VaultSettingsActivity, ui, prefs, v, ::lockThen) { if (prefs.hasVault) render() else finish() }
+                    true
+                }
+                c.add(row)
+            }
+            c.add(buttonRow(getString(R.string.vaults_add), getString(R.string.vaults_add_summary)) { VaultSwitcher.addAnother(prefs, ::lockThen) { finish() } }) // the page behind shows Create / Open
+            c.add(note(getString(R.string.vaults_note)))
         }
         setContentView(page.root)
     }
@@ -151,19 +165,5 @@ internal class VaultSettingsActivity : VaultBaseActivity() {
     override fun onPause() {
         vault.async({ it.setAutoLock(prefs.autoLockMs) }) { } // the new idle time applies to the open vault right away
         super.onPause()
-    }
-
-    private fun confirmForget() {
-        val dialog = AlertDialog.Builder(this)
-            .setTitle(R.string.vault_other_vault)
-            .setMessage(R.string.vault_other_vault_text)
-            .setPositiveButton(R.string.vault_forget_yes) { _, _ ->
-                vault.async({ it.lock() }) { }
-                prefs.forgetVault()
-                finish()
-            }
-            .setNegativeButton(android.R.string.cancel, null)
-            .show()
-        ui.styleDialog(dialog)
     }
 }
