@@ -1,5 +1,6 @@
 package com.monsoonscript.keyboard.vault
 
+import com.monsoonscript.vault.Change
 import com.monsoonscript.vault.EntrySummary
 import com.monsoonscript.vault.GroupListing
 import com.monsoonscript.vault.GroupRef
@@ -16,6 +17,7 @@ import com.monsoonscript.vault.VaultStatus
  *
  * Views of the list: "This app" (entries that store the app in front, only when there are some), "Recent" (what was typed last), and "All" (the folders).
  * A search query replaces whichever view is up. Tapping an entry opens it in place (chips Username / Password / Code, D87, D98); tapping a chip types it.
+ * The "+" button opens the small add form (E1.25, D31): title, user name, password (typed or generated), Save, or "More fields" in the app.
  *
  * Every [Backend] call answers on the main thread; a [generation] number drops answers that arrive after the view moved on.
  */
@@ -32,6 +34,9 @@ internal class VaultPickerModel(private val backend: Backend, private val host: 
 
         /** The current one-time code of the entry, null when it has none (E1.18). Only the short-lived code comes back, never the key. */
         fun otpCode(id: String, done: (Result<OtpCode?>) -> Unit)
+
+        /** Stores a new login (E1.25). The password is handed over once; the answer says whether it reached the file (D50: not saved = a conflict is waiting). */
+        fun addLogin(login: NewLogin, done: (Result<Change>) -> Unit)
     }
 
     interface Host {
@@ -63,7 +68,27 @@ internal class VaultPickerModel(private val backend: Backend, private val host: 
 
         /** Runs [block] on the main thread after [delayMs] (the Code chip waits for the next code, D98). The model ignores it when it is no longer wanted. */
         fun after(delayMs: Long, block: () -> Unit)
+
+        /** The title the add form starts with: the name of the app in front, blank when unknown or a browser (E1.25). */
+        fun suggestedTitle(): String
+
+        /** The app in front when a new login may be tied to it (its id is stored in the entry, D32); null for a browser or the keyboard's own app. */
+        fun appToTie(): String?
+
+        /** A random password for the add form, with the owner's generator settings. */
+        fun generatePassword(): String
+
+        /** "More fields": the app's full add screen opens with these values filled in. The keyboard's form is wiped by the model right after. */
+        fun openAddScreen(login: NewLogin)
     }
+
+    /** A login typed in the add form. [groupId] is the folder it goes into. [appPackage] ties it to the app in front (null = not tied). */
+    class NewLogin(val title: String, val username: String, val password: String, val groupId: String, val appPackage: String?)
+
+    enum class Field { TITLE, USERNAME, PASSWORD }
+
+    /** Why Save did nothing (shown in the form until the next edit). */
+    enum class Problem { NEEDS_TITLE, NEEDS_PASSWORD }
 
     enum class State { NO_VAULT, LOCKED, LOADING, READY, CONFLICT, ERROR }
     enum class Tab { APP, RECENT, FOLDERS }
@@ -109,12 +134,44 @@ internal class VaultPickerModel(private val backend: Backend, private val host: 
 
     val searching: Boolean get() = query.isNotBlank()
 
+    // ---- the add form (E1.25). The typed password lives only here until Save / Cancel / More fields; the keyboard's own typing buffer holds the text of the focused box.
+
+    /** The add form is up instead of the list. */
+    var adding = false
+        private set
+
+    /** The box the keys are typing into, or null while the form is only shown. */
+    var focus: Field? = null
+        private set
+    var formTitle = ""
+        private set
+    var formUser = ""
+        private set
+    var formPassword = ""
+        private set
+
+    /** The password is shown in the clear (after Generate, or when the eye was tapped); otherwise dots. */
+    var reveal = false
+        private set
+    var problem: Problem? = null
+        private set
+
+    /** Save was tapped and the vault has not answered yet. */
+    var saving = false
+        private set
+
+    /** Words for why Save failed (the form keeps what was typed); null otherwise. */
+    var formError: String? = null
+        private set
+
     private var generation = 0
     private var codeToken = 0
     private var packageName = ""
     private var binId: String? = null
     private var matches: List<EntrySummary> = emptyList()
     private var recents: List<EntrySummary> = emptyList()
+    private var rootId = ""
+    private var pendingExpand: String? = null
     private var folderId: String? = null
     private var folderPath: List<GroupRef> = emptyList()
 
@@ -122,6 +179,7 @@ internal class VaultPickerModel(private val backend: Backend, private val host: 
     fun open(pkg: String) {
         packageName = pkg
         val g = ++generation
+        wipeForm()
         clearView()
         if (!host.vaultConfigured) {
             state = State.NO_VAULT
@@ -146,6 +204,8 @@ internal class VaultPickerModel(private val backend: Backend, private val host: 
     fun close() {
         generation++
         cancelCode()
+        wipeForm()
+        pendingExpand = null
         clearView()
         matches = emptyList()
         recents = emptyList()
@@ -192,6 +252,7 @@ internal class VaultPickerModel(private val backend: Backend, private val host: 
             if (g != generation) return@info
             ri.onFailure { fail(it) }.onSuccess { info ->
                 binId = info.recycleBinId
+                rootId = info.rootId
                 val afterApp = { found: List<EntrySummary> ->
                     matches = found
                     backend.summaries(host.recentIds()) { rr ->
@@ -200,6 +261,7 @@ internal class VaultPickerModel(private val backend: Backend, private val host: 
                                 recents = it
                                 state = State.READY
                                 selectTab(if (matches.isNotEmpty()) Tab.APP else if (recents.isNotEmpty()) Tab.RECENT else Tab.FOLDERS)
+                                expandSaved()
                             }
                         }
                     }
@@ -395,6 +457,169 @@ internal class VaultPickerModel(private val backend: Backend, private val host: 
                 }
             }
         }
+    }
+
+    // ---------------------------------------------------------------- the add form (E1.25, D31)
+
+    /** The "+" button. Only while the list is up. */
+    fun startAdd() {
+        if (state != State.READY || adding || searching) return
+        cancelCode()
+        asking = false
+        expandedId = null
+        adding = true
+        focus = null
+        formTitle = host.suggestedTitle()
+        formUser = ""
+        formPassword = ""
+        reveal = false
+        problem = null
+        formError = null
+        saving = false
+        host.changed()
+    }
+
+    /** Back to the list; whatever was typed is dropped. */
+    fun cancelAdd() {
+        if (!adding || saving) return
+        wipeForm()
+        host.changed()
+    }
+
+    /** A box was tapped: the keys type into it. Returns the text the keyboard's typing buffer starts with. */
+    fun focusField(f: Field): String {
+        if (!adding || saving) return ""
+        focus = f
+        problem = null
+        formError = null
+        host.changed()
+        return textOf(f)
+    }
+
+    /** The keys are done (the keyboard goes back to being a panel). The boxes keep their text. */
+    fun blur() {
+        if (focus == null) return
+        focus = null
+        host.changed()
+    }
+
+    fun textOf(f: Field): String = when (f) {
+        Field.TITLE -> formTitle
+        Field.USERNAME -> formUser
+        Field.PASSWORD -> formPassword
+    }
+
+    /** What the keyboard typed so far into the focused box. Ignored when no box has the keys. */
+    fun setFieldText(text: String) {
+        if (!adding || saving) return
+        when (focus ?: return) {
+            Field.TITLE -> formTitle = text
+            Field.USERNAME -> formUser = text
+            Field.PASSWORD -> formPassword = text
+        }
+        problem = null
+        formError = null
+        host.changed()
+    }
+
+    /** The next box (Title > User name > Password); null after the password. */
+    fun nextField(): Field? = when (focus) {
+        Field.TITLE -> Field.USERNAME
+        Field.USERNAME -> Field.PASSWORD
+        else -> null
+    }
+
+    fun generate() {
+        if (!adding || saving) return
+        formPassword = host.generatePassword()
+        reveal = true
+        problem = null
+        formError = null
+        host.changed()
+    }
+
+    fun toggleReveal() {
+        if (!adding) return
+        reveal = !reveal
+        host.changed()
+    }
+
+    /** A title and a password are needed; the user name may stay empty. */
+    private fun checkForm(): Problem? = when {
+        formTitle.isBlank() -> Problem.NEEDS_TITLE
+        formPassword.isEmpty() -> Problem.NEEDS_PASSWORD
+        else -> null
+    }
+
+    private fun login(): NewLogin = NewLogin(formTitle.trim(), formUser.trim(), formPassword, folderId ?: rootId, host.appToTie())
+
+    fun save() {
+        if (!adding || saving) return
+        val bad = checkForm()
+        formError = null
+        if (bad != null) {
+            problem = bad
+            host.changed()
+            return
+        }
+        val g = generation
+        val entry = login()
+        focus = null
+        saving = true
+        host.changed()
+        backend.addLogin(entry) { r ->
+            if (g != generation || !adding) return@addLogin
+            saving = false
+            r.onFailure {
+                if ((it as? VaultException)?.code == VaultError.LOCKED) {
+                    fail(it) // locked meanwhile: the unlock card first; the typed login is dropped when the picker opens again
+                } else {
+                    formError = host.describe(it) // the form stays with what was typed, so nothing is lost
+                    host.changed()
+                }
+            }.onSuccess { c ->
+                wipeForm()
+                val id = c.id
+                if (!c.saved || id == null) { // only in memory: a conflict is waiting (D50)
+                    setState(State.CONFLICT)
+                } else {
+                    host.noteUsed(id)
+                    pendingExpand = id
+                    open(packageName) // reload: the new login is on top of Recent (or in "This app") and opened
+                }
+            }
+        }
+    }
+
+    /** "More fields": the app's add screen takes over with what was typed; the keyboard's form is wiped and the picker closes. */
+    fun moreFields() {
+        if (!adding || saving) return
+        val entry = login()
+        wipeForm()
+        host.openAddScreen(entry)
+        host.closePicker()
+    }
+
+    private fun expandSaved() {
+        val id = pendingExpand ?: return
+        pendingExpand = null
+        if (rows.any { it is Row.Item && it.entry.id == id }) {
+            expandedId = id
+            host.changed()
+        }
+    }
+
+    /** Nothing typed stays: the strings are dropped (a String cannot be overwritten, so they only live as long as this form did). */
+    private fun wipeForm() {
+        adding = false
+        focus = null
+        formTitle = ""
+        formUser = ""
+        formPassword = ""
+        reveal = false
+        problem = null
+        formError = null
+        saving = false
     }
 
     companion object {

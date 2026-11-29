@@ -18,6 +18,15 @@ import com.monsoonscript.keyboard.settings.SettingsUi
  * the dialog came from the edit form and offers "Use"; null = the menu's generator, which only copies. What the owner chose is remembered.
  */
 internal object GeneratorDialog {
+    /** One password with the settings the owner last chose in the dialog (the keyboard's add form uses it, E1.25); the defaults when none were chosen. */
+    fun generateSaved(context: android.content.Context): String {
+        val sp = VaultPrefs(context).raw
+        return PasswordGenerator.generate(
+            sp.getInt("gen_length", PasswordGenerator.DEFAULT_LENGTH).coerceIn(PasswordGenerator.MIN_LENGTH, PasswordGenerator.MAX_LENGTH),
+            sp.getBoolean("gen_upper", true), sp.getBoolean("gen_lower", true), sp.getBoolean("gen_digits", true), sp.getBoolean("gen_symbols", true),
+        )
+    }
+
     fun show(activity: Activity, ui: SettingsUi, onUse: ((String) -> Unit)?) {
         val sp = VaultPrefs(activity).raw
         var length = sp.getInt("gen_length", PasswordGenerator.DEFAULT_LENGTH).coerceIn(PasswordGenerator.MIN_LENGTH, PasswordGenerator.MAX_LENGTH)

@@ -52,8 +52,8 @@ internal object AutofillResponses {
     }
 
     /**
-     * The dropdown of an open vault: one item per matching entry; when nothing matched and a password is asked for, one "Search vault…" item; otherwise
-     * no items (a username-only form with no match shows no menu). Every response carries the save prompt's description when the screen has a password to save.
+     * The dropdown of an open vault: one item per matching entry, then (when a password is asked for) a last "Search vault…" item, also after matches
+     * because a match can be for another account (E1.25); a username-only form with no match shows no menu. Every response carries the save prompt's description when the screen has a password to save.
      */
     fun matchResponse(context: Context, form: ParsedForm, matches: List<EntrySummary>, chips: InlineChips? = null): FillResponse? {
         val ids = form.fillIds
@@ -61,18 +61,15 @@ internal object AutofillResponses {
         val builder = FillResponse.Builder()
         var any = false
         if (ids.isNotEmpty()) {
-            if (shown.isEmpty()) {
-                if (form.hasPassword) {
-                    val label = context.getString(R.string.autofill_search)
-                    builder.addDataset(dataset(context, ids, item(context, label, null), Intent(context, AutofillSearchActivity::class.java).putForm(form), chips?.presentation(label, null)))
-                    any = true
-                }
-            } else {
-                for (e in shown) {
-                    val intent = Intent(context, AutofillFillActivity::class.java).putForm(form).putExtra(X_MODE, MODE_FILL).putExtra(X_ENTRY, e.id)
-                    val title = e.title.ifBlank { e.url }.ifBlank { context.getString(R.string.autofill_untitled) }
-                    builder.addDataset(dataset(context, ids, item(context, title, e.username), intent, chips?.presentation(title, e.username)))
-                }
+            for (e in shown) {
+                val intent = Intent(context, AutofillFillActivity::class.java).putForm(form).putExtra(X_MODE, MODE_FILL).putExtra(X_ENTRY, e.id)
+                val title = e.title.ifBlank { e.url }.ifBlank { context.getString(R.string.autofill_untitled) }
+                builder.addDataset(dataset(context, ids, item(context, title, e.username), intent, chips?.presentation(title, e.username)))
+                any = true
+            }
+            if (form.hasPassword && !form.codeOnly) { // last item, also after matches: the match may be for another account (E1.25, D106)
+                val label = context.getString(R.string.autofill_search)
+                builder.addDataset(dataset(context, ids, item(context, label, null), Intent(context, AutofillSearchActivity::class.java).putForm(form), chips?.presentation(label, null)))
                 any = true
             }
         }

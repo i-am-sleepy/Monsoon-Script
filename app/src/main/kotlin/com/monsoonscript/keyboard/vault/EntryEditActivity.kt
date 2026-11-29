@@ -19,6 +19,8 @@ import android.widget.Switch
 import android.widget.TextView
 import android.widget.Toast
 import com.monsoonscript.keyboard.R
+import com.monsoonscript.keyboard.autofill.SaveRules
+import com.monsoonscript.keyboard.autofill.SaveHandoff
 import com.monsoonscript.vault.AttachmentItem
 import com.monsoonscript.vault.EntryDetail
 import com.monsoonscript.vault.EntryDraft
@@ -143,7 +145,21 @@ internal class EntryEditActivity : VaultBaseActivity() {
         renderAttachments()
         passwordTouched = false // the text watcher fires for the initial empty text only in some versions
         startSnapshot = snapshot()
+        if (d == null) prefill()
         if (d == null) titleBox.requestFocus()
+    }
+
+    /** The values typed in the keyboard's add form (E1.25). Taken once; filled in AFTER the start snapshot, so leaving the screen asks before dropping them. */
+    private fun prefill() {
+        val token = intent.getStringExtra(EXTRA_PREFILL) ?: return
+        intent.removeExtra(EXTRA_PREFILL)
+        val p = SaveHandoff.take(token) ?: return
+        titleBox.setText(p.title)
+        username.setText(p.username)
+        password.edit.setText(p.password)
+        password.edit.setSelection(p.password.length)
+        passwordTouched = true
+        if (p.packageName.isNotBlank()) addEditor(FieldEditor(FieldItem(SaveRules.APP_FIELD, p.packageName, false)))
     }
 
     /** Shows the code the typed key gives right now, so a wrong paste is noticed before saving. */
@@ -329,8 +345,12 @@ internal class EntryEditActivity : VaultBaseActivity() {
     companion object {
         const val EXTRA_ID = "id"
         const val EXTRA_GROUP = "group"
+        private const val EXTRA_PREFILL = "prefill"
         private const val REQ_ATTACH = 31
         private const val MAX_ATTACHMENT_BYTES = 10L * 1024 * 1024 // D97; the vault process enforces it too
+
+        /** "More fields" in the keyboard's add form (E1.25): a new entry in [groupId] with what was typed there, which waits in [SaveHandoff] under [token]. */
+        fun intentFromKeyboard(context: Context, groupId: String, token: String): Intent = intent(context, null, groupId).putExtra(EXTRA_PREFILL, token)
 
         fun intent(context: Context, id: String?, groupId: String): Intent =
             Intent(context, EntryEditActivity::class.java).putExtra(EXTRA_ID, id).putExtra(EXTRA_GROUP, groupId)

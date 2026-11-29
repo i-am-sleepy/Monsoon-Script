@@ -2,8 +2,11 @@ package com.monsoonscript.keyboard.autofill
 
 import java.util.UUID
 
-/** A login the owner typed in another app, waiting for the save screen (E1.20). */
-internal class PendingSave(val packageName: String, val webDomain: String?, val username: String, val password: String)
+/**
+ * A login waiting for a vault screen (E1.20: typed in another app, for the save screen; E1.25: typed in the keyboard's add form, for the full add screen, which
+ * also uses [title]; there [packageName] blank = not tied to an app).
+ */
+internal class PendingSave(val packageName: String, val webDomain: String?, val username: String, val password: String, val title: String = "", val folderId: String? = null)
 
 /**
  * Carries a login from the Autofill service to the save screen without putting the password in an Intent: both run in the app's process, so the screen takes it

@@ -18,6 +18,7 @@ import android.widget.OverScroller
 import com.monsoonscript.keyboard.R
 import com.monsoonscript.keyboard.vault.VaultPickerModel
 import com.monsoonscript.keyboard.vault.VaultPickerModel.ChipKind
+import com.monsoonscript.keyboard.vault.VaultPickerModel.Field
 import com.monsoonscript.keyboard.vault.VaultPickerModel.Row
 import com.monsoonscript.keyboard.vault.VaultPickerModel.State
 import com.monsoonscript.keyboard.vault.VaultPickerModel.Tab
@@ -67,6 +68,12 @@ internal class VaultPanelView(
 
         /** "Try again" after an error. */
         fun onRetry()
+
+        /** The add form is about to give the keys to another box: the word in progress belongs to the box that had them (E1.25). */
+        fun onFormFlush()
+
+        /** The keys type into a box of the add form whose text is [text]: they come up below the panel if they were not up (E1.25). */
+        fun onFormEdit(text: String)
     }
 
     var listener: Listener? = null
@@ -107,6 +114,18 @@ internal class VaultPanelView(
     private val sAsk2 = context.getString(R.string.picker_ask_2)
     private val sCancel = context.getString(R.string.picker_cancel)
     private val sTypeIt = context.getString(R.string.picker_type_it)
+    private val sFormTitle = context.getString(R.string.picker_form_title)
+    private val sFormName = context.getString(R.string.picker_form_name)
+    private val sFormUser = context.getString(R.string.picker_form_user)
+    private val sFormPass = context.getString(R.string.picker_form_pass)
+    private val sGenerate = context.getString(R.string.picker_form_generate)
+    private val sMore = context.getString(R.string.picker_form_more)
+    private val sSave = context.getString(R.string.picker_form_save)
+    private val sSaving = context.getString(R.string.picker_form_saving)
+    private val sNext = context.getString(R.string.picker_form_next)
+    private val sDone = context.getString(R.string.picker_form_done)
+    private val sNeedTitle = context.getString(R.string.picker_form_need_title)
+    private val sNeedPassword = context.getString(R.string.picker_form_need_password)
 
     // ---- paints (built once)
     private val titlePaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -170,6 +189,17 @@ internal class VaultPanelView(
         moveTo(.32f, .44f); lineTo(.32f, .3f)
         addArc(RectF(.32f, .1f, .68f, .5f), 180f, 180f)
         lineTo(.68f, .44f)
+    }
+    private val iconPlus = Path().apply {
+        moveTo(.5f, .16f); lineTo(.5f, .84f)
+        moveTo(.16f, .5f); lineTo(.84f, .5f)
+    }
+    private val iconEye = Path().apply {
+        moveTo(.04f, .5f); quadTo(.5f, .06f, .96f, .5f); quadTo(.5f, .94f, .04f, .5f); close()
+        addCircle(.5f, .5f, .14f, Path.Direction.CW)
+    }
+    private val iconSlash = Path().apply {
+        moveTo(.16f, .86f); lineTo(.84f, .14f)
     }
     private val iconKey = Path().apply {
         addCircle(.3f, .5f, .2f, Path.Direction.CW)
@@ -263,13 +293,14 @@ internal class VaultPanelView(
     }
 
     override fun setQuery(q: String) {
-        model.setQuery(q) // the model calls back through onModelChanged
+        if (model.adding) model.setFieldText(q) else model.setQuery(q) // the model calls back through onModelChanged
     }
 
     override fun setSearching(on: Boolean) {
         if (on == searching) return
         cancelAll()
         searching = on
+        if (!on) model.blur() // the add form: the keys are done, the boxes keep their text
         scrollPos = 0f
         relayout()
         invalidate()
@@ -376,6 +407,10 @@ internal class VaultPanelView(
 
     override fun onDraw(canvas: Canvas) {
         pal.paintPanelBackground(this, canvas) // the small-window picture look, like voice / emoji / clipboard (D103, D105)
+        if (formUp()) {
+            drawForm(canvas)
+            return
+        }
         val showList = model.state == State.READY && rowCount > 0
         if (showList) drawList(canvas) else drawCenter(canvas, if (searching) barH else barH + chipH, if (searching) height.toFloat() else height - botH)
         if (searching) {
@@ -550,6 +585,9 @@ internal class VaultPanelView(
                 drawKeyBg(c, K_SEARCH, w - btnW * 2.5f, cy)
                 drawIcon(c, iconSearch, w - btnW * 2.5f, cy, icon, pal.text)
                 shown = 3
+                drawKeyBg(c, K_ADD, w - btnW * 3.5f, cy)
+                drawIcon(c, iconPlus, w - btnW * 3.5f, cy, icon, pal.text)
+                shown = 4
             }
         }
         if (model.query.isEmpty() || !ready) {
@@ -692,6 +730,216 @@ internal class VaultPanelView(
     private val askCancel = RectF()
     private val askType = RectF()
 
+    // ---------------------------------------------------------------- the add form (E1.25, D31)
+
+    private val fields = Field.values()
+    private val fieldBox = Array(3) { RectF() }
+    private val genRect = RectF()
+    private val eyeRect = RectF()
+    private val moreRect = RectF()
+    private val saveRect = RectF()
+    private val nextRect = RectF()
+    private var nextShown = false
+    private var mask = ""
+    private val ringPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeWidth = dp(2f)
+    }
+
+    /** The add form is shown instead of the list (the keys may be up below it while a box is typed into). */
+    private fun formUp() = model.adding && model.state == State.READY
+
+    private fun fieldName(f: Field?): String = when (f) {
+        Field.TITLE -> sFormName
+        Field.USERNAME -> sFormUser
+        Field.PASSWORD -> sFormPass
+        null -> sFormTitle
+    }
+
+    /** Where everything of the form is. [searching] = the keys are up: the panel is short, the boxes fill it under a bar with "Next / Done", no bottom buttons. */
+    private fun layoutForm() {
+        val w = width.toFloat()
+        val h = height.toFloat()
+        val bottom = if (searching) h else h - botH
+        val rowH = ((bottom - barH) / 3f).coerceAtMost(dp(60f))
+        for (i in 0 until 3) {
+            val t = barH + i * rowH
+            fieldBox[i].set(dp(10f), t + dp(4f), w - dp(10f), t + rowH - dp(4f))
+        }
+        val pb = fieldBox[2]
+        val gw = labelPaint.measureText(sGenerate) + dp(26f)
+        genRect.set(pb.right - dp(8f) - gw, pb.centerY() - dp(15f), pb.right - dp(8f), pb.centerY() + dp(15f))
+        eyeRect.set(genRect.left - dp(40f), pb.top, genRect.left, pb.bottom)
+        if (searching) {
+            val label = if (model.nextField() != null) sNext else sDone
+            val nw = labelPaint.measureText(label) + dp(32f)
+            nextRect.set(w - dp(10f) - nw, barH / 2f - dp(15f), w - dp(10f), barH / 2f + dp(15f))
+            nextShown = true
+            saveRect.setEmpty()
+            moreRect.setEmpty()
+        } else {
+            val cy = h - botH / 2f
+            val bh = dp(36f)
+            val sw = maxOf(labelPaint.measureText(sSave), labelPaint.measureText(sSaving)) + dp(44f)
+            saveRect.set(w - dp(10f) - sw, cy - bh / 2f, w - dp(10f), cy + bh / 2f)
+            val mw = labelPaint.measureText(sMore) + dp(36f)
+            moreRect.set(dp(10f), cy - bh / 2f, dp(10f) + mw, cy + bh / 2f)
+            nextShown = false
+            nextRect.setEmpty()
+        }
+    }
+
+    private fun drawForm(c: Canvas) {
+        layoutForm()
+        val w = width.toFloat()
+        val h = height.toFloat()
+        val cy = barH / 2f
+        if (pressedKey == K_FORM_BACK) {
+            fillPaint.color = pal.specialPressed
+            c.drawCircle(dp(28f), cy, barH * 0.42f, fillPaint)
+        }
+        drawIcon(c, iconBack, dp(28f), cy, dp(20f), pal.text)
+        val msg = model.formError ?: when (model.problem) {
+            VaultPickerModel.Problem.NEEDS_TITLE -> sNeedTitle
+            VaultPickerModel.Problem.NEEDS_PASSWORD -> sNeedPassword
+            null -> null
+        }
+        titlePaint.color = if (msg != null) FORM_RED else pal.text
+        val barText = msg ?: if (searching) fieldName(model.focus) else sFormTitle
+        val barRight = if (nextShown) nextRect.left - dp(8f) else w - dp(12f)
+        val shownText = TextUtils.ellipsize(barText, titlePaint, barRight - dp(56f), TextUtils.TruncateAt.END)
+        c.drawText(shownText, 0, shownText.length, dp(56f), cy + baselineOf(titlePaint), titlePaint)
+        if (nextShown) {
+            fillPaint.color = if (pressedKey == K_FORM_NEXT) pal.accentPressed else pal.accent
+            c.drawRoundRect(nextRect, nextRect.height() / 2f, nextRect.height() / 2f, fillPaint)
+            labelPaint.color = pal.onAccent
+            c.drawText(if (model.nextField() != null) sNext else sDone, nextRect.centerX(), nextRect.centerY() + baselineOf(labelPaint), labelPaint)
+        }
+        for (i in 0 until 3) drawFieldBox(c, i)
+        if (!searching) {
+            fillPaint.color = if (pressedKey == K_MORE) pal.keyPressed else pal.key
+            c.drawRoundRect(moreRect, moreRect.height() / 2f, moreRect.height() / 2f, fillPaint)
+            labelPaint.color = pal.text
+            c.drawText(sMore, moreRect.centerX(), moreRect.centerY() + baselineOf(labelPaint), labelPaint)
+            fillPaint.color = if (model.saving) pal.key else if (pressedKey == K_SAVE) pal.accentPressed else pal.accent
+            c.drawRoundRect(saveRect, saveRect.height() / 2f, saveRect.height() / 2f, fillPaint)
+            labelPaint.color = if (model.saving) pal.textMuted else pal.onAccent
+            c.drawText(if (model.saving) sSaving else sSave, saveRect.centerX(), saveRect.centerY() + baselineOf(labelPaint), labelPaint)
+        }
+    }
+
+    private fun drawFieldBox(c: Canvas, i: Int) {
+        val f = fields[i]
+        val box = fieldBox[i]
+        val focused = model.focus == f
+        val radius = minOf(box.height() / 2f, dp(24f))
+        fillPaint.color = if (pressedKey == K_FIELD + i) pal.keyPressed else pal.key
+        c.drawRoundRect(box, radius, radius, fillPaint)
+        if (focused) {
+            ringPaint.color = pal.accent
+            c.drawRoundRect(box, radius, radius, ringPaint)
+        }
+        val left = box.left + dp(18f)
+        val right = if (f == Field.PASSWORD) eyeRect.left else box.right - dp(16f)
+        val avail = right - left
+        val text = model.textOf(f)
+        val hidden = f == Field.PASSWORD && !model.reveal
+        if (hidden && mask.length < text.length) mask = "\u2022".repeat(text.length + 16)
+        val twoLines = box.height() >= dp(42f)
+        val valueY: Float
+        if (twoLines) {
+            smallPaint.color = pal.textMuted
+            c.drawText(fieldName(f), left, box.top + box.height() * 0.34f + baselineOf(smallPaint), smallPaint)
+            valueY = box.top + box.height() * 0.70f
+        } else {
+            valueY = box.centerY()
+        }
+        var caretX = left
+        if (text.isEmpty()) {
+            if (!twoLines) {
+                titlePaint.color = pal.textMuted
+                c.drawText(fieldName(f), left, valueY + baselineOf(titlePaint), titlePaint)
+            }
+        } else {
+            titlePaint.color = pal.text
+            val tw = if (hidden) titlePaint.measureText(mask, 0, text.length) else titlePaint.measureText(text)
+            c.save()
+            c.clipRect(left, box.top, right, box.bottom)
+            val x = if (tw > avail) right - tw else left
+            if (hidden) c.drawText(mask, 0, text.length, x, valueY + baselineOf(titlePaint), titlePaint) else c.drawText(text, x, valueY + baselineOf(titlePaint), titlePaint)
+            c.restore()
+            caretX = if (tw > avail) right else left + tw
+        }
+        if (focused) {
+            fillPaint.color = pal.accent
+            c.drawRect(caretX + dp(1f), valueY - dp(9f), caretX + dp(2.5f), valueY + dp(9f), fillPaint)
+        }
+        if (f == Field.PASSWORD) {
+            drawIcon(c, iconEye, eyeRect.centerX(), eyeRect.centerY(), dp(20f), if (pressedKey == K_EYE) pal.accent else pal.textMuted)
+            if (model.reveal) drawIcon(c, iconSlash, eyeRect.centerX(), eyeRect.centerY(), dp(20f), if (pressedKey == K_EYE) pal.accent else pal.textMuted)
+            fillPaint.color = if (pressedKey == K_GEN) pal.accentPressed else pal.accent
+            c.drawRoundRect(genRect, genRect.height() / 2f, genRect.height() / 2f, fillPaint)
+            labelPaint.color = pal.onAccent
+            c.drawText(sGenerate, genRect.centerX(), genRect.centerY() + baselineOf(labelPaint), labelPaint)
+        }
+    }
+
+    /** What a touch at ([px], [py]) hits in the form: the bar's back arrow / Next, a box, the eye, Generate, More fields, Save. */
+    private fun formKeyAt(px: Float, py: Float): Int {
+        layoutForm()
+        if (py < barH) {
+            return when {
+                px < dp(60f) -> K_FORM_BACK
+                nextShown && px >= nextRect.left - dp(10f) -> K_FORM_NEXT
+                else -> K_NONE
+            }
+        }
+        if (!searching && py >= height - botH) {
+            return when {
+                px >= saveRect.left - dp(8f) && !model.saving -> K_SAVE
+                px <= moreRect.right + dp(8f) -> K_MORE
+                else -> K_NONE
+            }
+        }
+        for (i in 0 until 3) {
+            val b = fieldBox[i]
+            if (py >= b.top - dp(4f) && py < b.bottom + dp(4f)) {
+                if (i == 2) {
+                    if (px >= genRect.left - dp(6f)) return K_GEN
+                    if (px >= eyeRect.left) return K_EYE
+                }
+                return K_FIELD + i
+            }
+        }
+        return K_NONE
+    }
+
+    private fun formTap(k: Int) {
+        haptic()
+        when {
+            k == K_FORM_BACK -> if (searching) listener?.onSearchBack() else model.cancelAdd()
+            k == K_FORM_NEXT -> {
+                val next = model.nextField()
+                if (next != null) fieldTap(next) else listener?.onSearchBack()
+            }
+            k == K_GEN -> {
+                model.generate()
+                if (model.focus == Field.PASSWORD) listener?.onFormEdit(model.formPassword) // the keyboard's buffer must hold the new text, or the next key would undo it
+            }
+            k == K_EYE -> model.toggleReveal()
+            k == K_MORE -> model.moreFields()
+            k == K_SAVE -> model.save()
+            k >= K_FIELD -> fieldTap(fields[(k - K_FIELD).coerceIn(0, 2)])
+        }
+    }
+
+    /** A box was tapped: the box that had the keys gets its last word first, then the keys go to this one. */
+    private fun fieldTap(f: Field) {
+        listener?.onFormFlush()
+        val text = model.focusField(f)
+        listener?.onFormEdit(text)
+    }
+
     private fun drawIcon(c: Canvas, path: Path, cx: Float, cy: Float, size: Float, color: Int) {
         iconPaint.color = color
         c.save()
@@ -729,6 +977,12 @@ internal class VaultPanelView(
         downX = px
         downY = py
         lastY = py
+        if (formUp()) {
+            region = R_FORM
+            pressedKey = formKeyAt(px, py)
+            invalidate()
+            return
+        }
         if (model.asking) {
             region = R_ASK
             pressedKey = when {
@@ -791,6 +1045,10 @@ internal class VaultPanelView(
         val px = e.x
         val py = e.y
         when (region) {
+            R_FORM -> {
+                val k = formKeyAt(px, py)
+                if (k != K_NONE && k == pressedKey) formTap(k)
+            }
             R_ASK -> {
                 val k = when {
                     askCancel.contains(px, py) -> K_ASK_NO
@@ -872,6 +1130,7 @@ internal class VaultPanelView(
             px >= w - btnW -> K_GEAR
             ready && px >= w - btnW * 2f -> K_LOCK
             ready && model.query.isEmpty() && px >= w - btnW * 3f -> K_SEARCH
+            ready && model.query.isEmpty() && px >= w - btnW * 4f -> K_ADD
             ready && model.query.isNotEmpty() && px >= dp(10f) -> K_PILL
             else -> K_NONE
         }
@@ -883,6 +1142,7 @@ internal class VaultPanelView(
             K_GEAR -> listener?.onOpenApp()
             K_LOCK -> listener?.onLockNow()
             K_SEARCH, K_PILL -> listener?.onSearchTap()
+            K_ADD -> model.startAdd()
         }
     }
 
@@ -940,12 +1200,15 @@ internal class VaultPanelView(
     }
 
     private companion object {
+        val FORM_RED = 0xFFD93025.toInt()
+
         const val R_NONE = 0
         const val R_TOP = 1
         const val R_CHIPS = 2
         const val R_LIST = 3
         const val R_BOTTOM = 4
         const val R_ASK = 5
+        const val R_FORM = 6
 
         const val K_NONE = 0
         const val K_GEAR = 1
@@ -958,6 +1221,14 @@ internal class VaultPanelView(
         const val K_CENTER = 8
         const val K_ASK_NO = 9
         const val K_ASK_YES = 10
+        const val K_ADD = 11
+        const val K_FORM_BACK = 12
+        const val K_FORM_NEXT = 13
+        const val K_GEN = 14
+        const val K_EYE = 15
+        const val K_MORE = 16
+        const val K_SAVE = 17
+        const val K_FIELD = 60 // + field index (0..2)
         const val K_TAB = 20 // + tab index (0..2)
         const val K_CHIP = 40 // + chip index in the opened row
 

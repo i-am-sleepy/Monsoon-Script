@@ -231,7 +231,7 @@ internal class AutofillSaveActivity : Activity() {
             password = password,
             url = if (web != null) "https://$web" else "",
             notes = "",
-            fields = if (web == null) listOf(FieldItem(APP_FIELD, p.packageName, false)) else emptyList(),
+            fields = if (web == null) listOf(FieldItem(SaveRules.APP_FIELD, p.packageName, false)) else emptyList(),
         )
         busy.show(getString(R.string.vault_saving))
         VaultHub.client(this).async({ it.saveEntry(draft) }) { r ->
@@ -322,7 +322,6 @@ internal class AutofillSaveActivity : Activity() {
     }
 
     private companion object {
-        const val APP_FIELD = "AndroidApp"
         const val MAX_FOLDERS = 100
         const val MAX_DEPTH = 8
         const val AUTO_CLOSE_MS = 6000L

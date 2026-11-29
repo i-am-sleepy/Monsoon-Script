@@ -64,6 +64,12 @@ import com.monsoonscript.keyboard.view.KeyboardView
 import com.monsoonscript.keyboard.view.SearchablePanel
 import com.monsoonscript.keyboard.view.VaultPanelView
 import com.monsoonscript.keyboard.view.VoicePanelView
+import com.monsoonscript.keyboard.autofill.PendingSave
+import com.monsoonscript.keyboard.autofill.SaveHandoff
+import com.monsoonscript.keyboard.autofill.SaveRules
+import com.monsoonscript.keyboard.vault.Browsers
+import com.monsoonscript.keyboard.vault.EntryEditActivity
+import com.monsoonscript.keyboard.vault.GeneratorDialog
 import com.monsoonscript.keyboard.vault.VaultHub
 import com.monsoonscript.keyboard.vault.VaultMainActivity
 import com.monsoonscript.keyboard.vault.VaultPickerModel
@@ -1711,7 +1717,11 @@ class MonsoonIme : InputMethodService(), KeyboardView.Listener {
         updateSearchQuery()
     }
 
-    private fun queryLimit(): Int = if (voicePanel != null && shownPanel === voicePanel) VOICE_TEXT_LIMIT else MAX_QUERY
+    private fun queryLimit(): Int = when {
+        voicePanel != null && shownPanel === voicePanel -> VOICE_TEXT_LIMIT
+        vaultModel?.adding == true && shownPanel === vaultPanel -> FORM_TEXT_LIMIT // the add form's password may be long
+        else -> MAX_QUERY
+    }
 
     private fun searchBackspace() {
         val comp = composer
@@ -1750,6 +1760,20 @@ class MonsoonIme : InputMethodService(), KeyboardView.Listener {
         override fun search(query: String, done: (Result<List<com.monsoonscript.vault.EntrySummary>>) -> Unit) = client().async({ it.search(query) }, done)
         override fun password(id: String, done: (Result<CharArray>) -> Unit) = client().async({ it.password(id) }, done)
         override fun otpCode(id: String, done: (Result<com.monsoonscript.vault.OtpCode?>) -> Unit) = client().async({ it.otpCode(id) }, done)
+        override fun addLogin(login: VaultPickerModel.NewLogin, done: (Result<com.monsoonscript.vault.Change>) -> Unit) {
+            // A website is found again by its address; an app by the custom field KeePassDX writes for it (D32). The keyboard cannot see a site, so only the app is tied.
+            val draft = com.monsoonscript.vault.EntryDraft(
+                id = null,
+                groupId = login.groupId,
+                title = login.title,
+                username = login.username,
+                password = login.password,
+                url = "",
+                notes = "",
+                fields = login.appPackage?.let { listOf(com.monsoonscript.vault.FieldItem(SaveRules.APP_FIELD, it, false)) } ?: emptyList(),
+            )
+            client().async({ it.saveEntry(draft) }, done)
+        }
     }
 
     private val vaultHost = object : VaultPickerModel.Host {
@@ -1776,6 +1800,25 @@ class MonsoonIme : InputMethodService(), KeyboardView.Listener {
 
         override fun after(delayMs: Long, block: () -> Unit) {
             mainHandler.postDelayed(block, delayMs) // the model drops it when the panel or entry changed meanwhile
+        }
+
+        override fun suggestedTitle(): String {
+            val pkg = vaultPackage
+            if (pkg.isBlank() || Browsers.isBrowser(pkg) || pkg == packageName) return ""
+            return try {
+                packageManager.getApplicationLabel(packageManager.getApplicationInfo(pkg, 0)).toString()
+            } catch (_: Exception) {
+                "" // Android may hide the app from the keyboard: the owner types the title
+            }
+        }
+
+        override fun appToTie(): String? = Browsers.tiePackage(vaultPackage, packageName)
+
+        override fun generatePassword(): String = GeneratorDialog.generateSaved(this@MonsoonIme)
+
+        override fun openAddScreen(login: VaultPickerModel.NewLogin) {
+            val token = SaveHandoff.put(PendingSave(login.appPackage.orEmpty(), null, login.username, login.password, login.title, login.groupId))
+            launch(EntryEditActivity.intentFromKeyboard(this@MonsoonIme, login.groupId, token))
         }
     }
 
@@ -1809,6 +1852,17 @@ class MonsoonIme : InputMethodService(), KeyboardView.Listener {
 
         override fun onLockNow() {
             VaultHub.client(this@MonsoonIme).async({ it.lock() }) { vaultPanel?.open(vaultPackage) }
+        }
+
+        override fun onFormFlush() {
+            if (panelSearch) flushSearchComposing() // the word in progress goes into the box that had the keys
+        }
+
+        override fun onFormEdit(text: String) {
+            composer?.clear()
+            searchBuf.setLength(0)
+            searchBuf.append(text) // the buffer holds the box's text before the keys come up, so nothing stale reaches the panel
+            if (!panelSearch) startSearchTyping() else updateSearchQuery()
         }
 
         override fun onRetry() {
@@ -2141,6 +2195,7 @@ class MonsoonIme : InputMethodService(), KeyboardView.Listener {
         const val MAX_SHORTCUT_CANDIDATES = 2 // of the strip's three slots; the third stays free for a word (E3.7)
         const val HELD_MS = 400L // how long the strip may keep painting dropped candidates while the next answer is computed (G4)
         const val MAX_QUERY = 40
+        const val FORM_TEXT_LIMIT = 128
         const val VOICE_TEXT_LIMIT = 4000 // the tap panel's text box
     }
 }

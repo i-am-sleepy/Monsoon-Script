@@ -16,6 +16,9 @@ internal sealed class SaveDecision {
 
 /** What to do with a login the owner just typed in another app (E1.20, D100). Pure, so it is tested on a JVM. */
 internal object SaveRules {
+    /** The custom field that ties an entry to an Android app (the name KeePassDX writes; the vault looks for it, D32). */
+    const val APP_FIELD = "AndroidApp"
+
     fun decide(username: String, candidates: List<Candidate>): SaveDecision {
         if (username.isBlank()) return SaveDecision.New // nothing tells entries apart: never overwrite one
         val same = candidates.filter { it.username.equals(username.trim(), ignoreCase = true) }
