@@ -607,6 +607,12 @@ class VaultSession(
     fun deleteEntry(id: String): Change {
         val d = requireWritable()
         val entry = entryById(d, id)
+        recycleOrDelete(d, entry)
+        return changed(id)
+    }
+
+    /** Into the recycle bin (remembering the folder, so a restore goes back there) when the vault has one and the entry is not in it, otherwise gone for good. */
+    private fun recycleOrDelete(d: DatabaseInfo, entry: Entry) {
         val oldParent = entry.parent
         entry.touch(modified = true, touchParents = true)
         if (d.isRecycleBinEnabled) d.ensureRecycleBinExists(RECYCLE_BIN_NAME)
@@ -617,7 +623,69 @@ class VaultSession(
         } else {
             d.deleteEntry(entry)
         }
-        return changed(id)
+    }
+
+    // ---------------------------------------------------------------- the vault check (E1.28, D106)
+
+    /** Every login with a password, outside the recycle bin, as the check sees it; [summaries] answers for the ids it finds. */
+    private class Checked(val items: List<VaultCheck.Item>, val summaries: Map<String, EntrySummary>)
+
+    private fun checkedLogins(d: DatabaseInfo): Checked {
+        val items = ArrayList<VaultCheck.Item>()
+        val summaries = HashMap<String, EntrySummary>()
+        walk(d.rootGroup ?: return Checked(items, summaries), binId(d)) { e ->
+            val secret = fingerprintOf(e.password)
+            if (secret.isNotEmpty()) {
+                val s = summary(e)
+                summaries[s.id] = s
+                items.add(VaultCheck.Item(s.id, CsvImport.loginKey(e.title, e.url, e.username), secret, s.modified))
+            }
+        }
+        return Checked(items, summaries)
+    }
+
+    /** A fingerprint to compare passwords with (SHA-256 of the UTF-8 text, as hex); "" for no password. The password itself is neither kept nor sent anywhere. */
+    private fun fingerprintOf(password: CharArray): String {
+        if (password.isEmpty()) return ""
+        val buffer = Charsets.UTF_8.encode(java.nio.CharBuffer.wrap(password))
+        val bytes = ByteArray(buffer.remaining())
+        buffer.get(bytes)
+        try {
+            val sum = java.security.MessageDigest.getInstance("SHA-256").digest(bytes)
+            val hex = CharArray(sum.size * 2)
+            for (i in sum.indices) {
+                val v = sum[i].toInt() and 0xff
+                hex[i * 2] = "0123456789abcdef"[v ushr 4]
+                hex[i * 2 + 1] = "0123456789abcdef"[v and 15]
+            }
+            return String(hex)
+        } finally {
+            bytes.fill(0)
+        }
+    }
+
+    /** Copies of the same login, one login with several passwords, one password on several sites (D106). Works on a read-only vault too. */
+    @Synchronized
+    fun check(): CheckReport {
+        val d = requireDb()
+        val found = checkedLogins(d)
+        val groups = VaultCheck.analyse(found.items)
+        fun list(kind: Int, ids: List<List<String>>) = ids.map { g -> CheckGroup(kind, g.mapNotNull { found.summaries[it] }) }
+        return CheckReport(found.items.size, list(CheckKind.EXACT, groups.exact) + list(CheckKind.SAME_LOGIN, groups.sameLogin) + list(CheckKind.REUSED, groups.reused))
+    }
+
+    /**
+     * Moves the extra copies of exact duplicates (same login, same password) to the recycle bin in one save; the newest copy of each stays. Refused when the vault
+     * has its recycle bin turned off, because the copies would then be deleted for good. Different passwords for one login are never touched.
+     */
+    @Synchronized
+    fun cleanDuplicates(): CleanResult {
+        val d = requireWritable()
+        if (!d.isRecycleBinEnabled) throw VaultException(VaultError.INVALID, "The recycle bin of this vault is turned off, so the extra copies would be deleted for good. Nothing was changed.")
+        val extra = VaultCheck.analyse(checkedLogins(d).items).extraCopies
+        if (extra.isEmpty()) return CleanResult(0, true)
+        for (id in extra) recycleOrDelete(d, entryById(d, id))
+        return CleanResult(extra.size, changed(null).saved)
     }
 
     @Synchronized

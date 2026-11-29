@@ -40,6 +40,32 @@
     <string name="vault_unlock_for">Enter the master password to open %1$s.</string>
     <string name="vault_unlock">Unlock</string>
     <string name="vault_unlocking">Unlocking…</string>
+    <string name="check_title">Find and clean up</string>
+    <string name="check_row_summary">Copies of the same login and passwords used on several sites</string>
+    <string name="check_looked">Looked at %1$d logins. The check happens on this phone only; no password is shown or sent anywhere.</string>
+    <string name="check_nothing">Nothing to clean up: no copies of the same login and no password used twice.</string>
+    <string name="check_exact_header">Copies (same login, same password)</string>
+    <string name="check_exact_note">The newest copy of each login stays. The other copies can move to the recycle bin.</string>
+    <string name="check_stays">Newest, stays</string>
+    <string name="check_extra">Extra copy</string>
+    <plurals name="check_clean_button">
+        <item quantity="one">Move %d extra copy to the recycle bin</item>
+        <item quantity="other">Move %d extra copies to the recycle bin</item>
+    </plurals>
+    <string name="check_clean_title">Move the extra copies?</string>
+    <plurals name="check_clean_text">
+        <item quantity="one">%d extra copy goes to the recycle bin; you can restore it from there. The newest copy of the login stays.</item>
+        <item quantity="other">%d extra copies go to the recycle bin; you can restore them from there. The newest copy of each login stays.</item>
+    </plurals>
+    <string name="check_clean_yes">Move</string>
+    <plurals name="check_cleaned">
+        <item quantity="one">%d copy moved to the recycle bin</item>
+        <item quantity="other">%d copies moved to the recycle bin</item>
+    </plurals>
+    <string name="check_same_header">Same login, different passwords</string>
+    <string name="check_same_note">These are not cleaned up for you. Open one to decide which password is the right one.</string>
+    <string name="check_reused_header">Password used on several sites</string>
+    <string name="check_reused_note">If one site leaks it, the others are open too. Change it on all but one of these.</string>
     <string name="vaults_header">Vaults</string>
     <string name="vaults_current">Open vault. Tap to lock it.</string>
     <string name="vaults_tap_switch">Tap to switch to this vault</string>

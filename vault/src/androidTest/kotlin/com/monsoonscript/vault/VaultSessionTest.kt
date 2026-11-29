@@ -955,4 +955,74 @@ class VaultSessionTest {
         s.lock()
         assertEquals("A", openVault().entry(id).summary.title)
     }
+
+    // ---- the vault check (E1.28)
+
+    private fun login(s: VaultSession, title: String, url: String, user: String, password: String?) =
+        s.saveEntry(draft(title, s.info().rootId, password = password).copy(url = url, username = user)).id!!
+
+    @Test
+    fun theCheckFindsCopiesSeveralPasswordsAndReuseWithoutSendingPasswords() {
+        val s = newVault()
+        val a1 = login(s, "GitHub", "https://github.com/login", "me", "pw-1")
+        val a2 = login(s, "GitHub copy", "https://www.github.com/", "ME", "pw-1") // the same login: same site and user, case aside
+        val b = login(s, "GitHub other", "https://github.com", "me", "pw-other") // the same login, another password
+        val c = login(s, "Shop", "https://shop.example", "me", "pw-1") // pw-1 reused on another site
+        login(s, "Note only", "", "", null)
+        val r = s.check()
+        assertEquals(4, r.logins) // the entry without a password is not a login
+        val exact = r.groups.single { it.kind == CheckKind.EXACT }
+        assertEquals(setOf(a1, a2), exact.items.map { it.id }.toSet())
+        val same = r.groups.single { it.kind == CheckKind.SAME_LOGIN }
+        assertEquals(2, same.items.size) // one per password
+        assertTrue(same.items.map { it.id }.contains(b))
+        val reused = r.groups.single { it.kind == CheckKind.REUSED }
+        assertEquals(2, reused.items.size) // one per login: GitHub/me and Shop/me
+        assertTrue(reused.items.map { it.id }.contains(c))
+    }
+
+    @Test
+    fun aCleanVaultHasNothingToReportAndNothingToClean() {
+        val s = newVault()
+        login(s, "A", "https://a.example", "me", "pw-a")
+        login(s, "B", "https://b.example", "me", "pw-b")
+        assertTrue(s.check().groups.isEmpty())
+        val r = s.cleanDuplicates()
+        assertEquals(0, r.moved)
+        assertTrue(r.saved)
+    }
+
+    @Test
+    fun cleaningMovesOnlyTheExtraCopiesToTheRecycleBinAndKeepsOtherPasswords() {
+        val s = newVault()
+        val root = s.info().rootId
+        login(s, "G1", "https://github.com", "me", "pw-1")
+        login(s, "G2", "https://github.com", "me", "pw-1")
+        login(s, "G3", "https://github.com", "me", "pw-1")
+        login(s, "Other pw", "https://github.com", "me", "pw-2")
+        login(s, "Shop", "https://shop.example", "me", "pw-3")
+        val r = s.cleanDuplicates()
+        assertEquals(2, r.moved)
+        assertTrue(r.saved)
+        val bin = s.info().recycleBinId!!
+        assertEquals(2, s.list(bin).entries.size)
+        assertEquals(3, s.list(root).entries.size) // one of the three copies, the other password, the shop
+        assertTrue(s.check().groups.none { it.kind == CheckKind.EXACT })
+        assertTrue(s.check().groups.any { it.kind == CheckKind.SAME_LOGIN }) // the other password is still reported, never cleaned
+        s.lock()
+        val again = openVault()
+        assertEquals(2, again.list(again.info().recycleBinId!!).entries.size)
+        assertEquals(3, again.list(root).entries.size)
+    }
+
+    @Test
+    fun theBinIsNotPartOfTheCheck() {
+        val s = newVault()
+        val a = login(s, "A", "https://a.example", "me", "pw-1")
+        val b = login(s, "A2", "https://a.example", "me", "pw-1")
+        s.deleteEntry(b)
+        assertTrue(s.check().groups.isEmpty()) // the copy in the recycle bin does not count
+        assertEquals(1, s.check().logins)
+        assertTrue(a != b)
+    }
 }

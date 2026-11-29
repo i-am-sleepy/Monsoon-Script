@@ -69,6 +69,9 @@ internal class VaultSettingsActivity : VaultBaseActivity() {
             c.add(buttonRow(getString(R.string.vault_backups_title), getString(R.string.vault_backups_row_summary)) {
                 startActivity(Intent(this@VaultSettingsActivity, VaultBackupsActivity::class.java))
             })
+            c.add(buttonRow(getString(R.string.check_title), getString(R.string.check_row_summary)) {
+                startActivity(Intent(this@VaultSettingsActivity, VaultCheckActivity::class.java))
+            })
             if (prefs.writable) {
                 c.add(buttonRow(getString(R.string.import_title), getString(R.string.import_row_summary)) {
                     startActivity(Intent(this@VaultSettingsActivity, VaultImportActivity::class.java))

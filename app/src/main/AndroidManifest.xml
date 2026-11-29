@@ -187,6 +187,10 @@
             android:exported="false"
             android:label="@string/vault_history_title" />
         <activity
+            android:name=".vault.VaultCheckActivity"
+            android:exported="false"
+            android:label="@string/check_title" />
+        <activity
             android:name=".vault.VaultImportActivity"
             android:exported="false"
             android:label="@string/import_title" />

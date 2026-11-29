@@ -208,6 +208,30 @@ data class ImportResult(
     val saved: Boolean,
 ) : Parcelable
 
+/** What a group on the vault check screen (E1.28) is. */
+object CheckKind {
+    /** The same login with the same password; the first item is the newest, the copy that stays when the extra copies are cleaned up. */
+    const val EXACT = 0
+
+    /** The same login saved with different passwords (one item per password). Never cleaned up by itself. */
+    const val SAME_LOGIN = 1
+
+    /** One password used for different logins (one item per login). */
+    const val REUSED = 2
+}
+
+/** One group of logins that belong together on the vault check screen. */
+@Parcelize
+data class CheckGroup(val kind: Int, val items: List<EntrySummary>) : Parcelable
+
+/** The vault check (E1.28): how many logins were looked at and the groups found. No password is in it. */
+@Parcelize
+data class CheckReport(val logins: Int, val groups: List<CheckGroup>) : Parcelable
+
+/** Answer of the clean-up (E1.28): [moved] extra copies went to the recycle bin; [saved] false = a conflict is waiting (D50). */
+@Parcelize
+data class CleanResult(val moved: Int, val saved: Boolean) : Parcelable
+
 /** The kinds of one-time code an entry can hold (E1.18, D98). */
 object OtpKind {
     /** Time-based (RFC 6238): the usual 6 digits that change every 30 seconds. */

@@ -3,6 +3,8 @@ package com.monsoonscript.vault;
 import android.net.Uri;
 import com.monsoonscript.vault.BackupInfo;
 import com.monsoonscript.vault.Change;
+import com.monsoonscript.vault.CheckReport;
+import com.monsoonscript.vault.CleanResult;
 import com.monsoonscript.vault.EntryDetail;
 import com.monsoonscript.vault.EntryDraft;
 import com.monsoonscript.vault.EntrySummary;
@@ -75,6 +77,12 @@ interface IVault {
      * the file cannot be used; nothing is changed then.
      */
     ImportResult importLogins(in Uri file, String folderName);
+
+    /** The vault check (E1.28): copies of the same login, one login saved with different passwords, one password on several sites. */
+    CheckReport check();
+
+    /** Moves the extra copies of exact duplicates (same login, same password; the newest stays) to the recycle bin. Refused when the vault has no recycle bin. */
+    CleanResult cleanDuplicates();
 
     /** The kept earlier versions of the open vault, newest first (E1.16). */
     List<BackupInfo> backups();

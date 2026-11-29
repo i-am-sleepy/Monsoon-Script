@@ -163,6 +163,10 @@ class VaultService : Service() {
         override fun restoreVersion(id: String?, index: Int): Change = onEngine { session.restoreVersion(need(id), index) }
         override fun importLogins(file: Uri?, folderName: String?): ImportResult = onEngine { session.importLogins(need(file), need(folderName)) }
 
+        override fun check(): CheckReport = onEngine { session.check() }
+
+        override fun cleanDuplicates(): CleanResult = onEngine { session.cleanDuplicates() }
+
         override fun retrySave(): Change = onEngine { session.retrySave() }
         override fun resolve(choice: Int, password: CharArray?, keyFile: ByteArray?): Change =
             onEngine { session.resolve(choice, password, keyFile) }
