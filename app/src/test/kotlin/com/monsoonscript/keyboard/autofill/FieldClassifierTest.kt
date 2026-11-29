@@ -9,6 +9,9 @@ class FieldClassifierTest {
     @Test
     fun autofillHintsDecideFirst() {
         assertEquals(FieldRole.USERNAME, role(FieldInfo(hints = listOf("username"))))
+        // Messenger hands over a hint list with a null in it; that crashed the keyboard (E1.31)
+        assertEquals(FieldRole.PASSWORD, role(FieldInfo(hints = listOf(null, "password"))))
+        assertEquals(FieldRole.OTHER, role(FieldInfo(hints = listOf<String?>(null))))
         assertEquals(FieldRole.USERNAME, role(FieldInfo(hints = listOf("emailAddress"))))
         assertEquals(FieldRole.PASSWORD, role(FieldInfo(hints = listOf("password"))))
         assertEquals(FieldRole.PASSWORD, role(FieldInfo(hints = listOf("current-password"))))

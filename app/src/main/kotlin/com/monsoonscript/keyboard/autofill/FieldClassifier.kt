@@ -6,7 +6,7 @@ package com.monsoonscript.keyboard.autofill
  */
 internal data class FieldInfo(
     /** `android:autofillHints` / the page's own hints ("username", "password", "emailAddress", "newPassword", "oneTimeCode"...). */
-    val hints: List<String> = emptyList(),
+    val hints: List<String?> = emptyList(), // Android may put a null among the hints (seen in Messenger), so every entry is checked
     /** `android.text.InputType` bits. */
     val inputType: Int = 0,
     /** For a field in a web page: the `type`, `name`, `id` and `autocomplete` attributes of the `<input>`. */
@@ -79,9 +79,9 @@ internal object FieldClassifier {
 
     private fun passwordRole(text: String) = if (NEW_WORDS.any { text.contains(it) }) FieldRole.NEW_PASSWORD else FieldRole.PASSWORD
 
-    private fun fromHints(hints: List<String>): FieldRole? {
+    private fun fromHints(hints: List<String?>): FieldRole? {
         for (h in hints) {
-            when (h.lowercase().replace("-", "").replace("_", "")) {
+            when (h?.lowercase()?.replace("-", "")?.replace("_", "")) {
                 "newpassword" -> return FieldRole.NEW_PASSWORD
                 "password", "currentpassword" -> return FieldRole.PASSWORD
                 "username", "emailaddress", "email" -> return FieldRole.USERNAME
