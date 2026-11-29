@@ -5,6 +5,8 @@ name: Engine tests (KeePassDX)
 # derivation, content, RFC 6238 one-time codes, merge, and vaults made by pykeepass and by real KeePassXC).
 # Runs only when engine-related files change (the keyboard build in build.yml is not slowed down). It never publishes a release.
 # Result file on main: branch `ci-status-engine`, file last-build.txt (like `ci-status`).
+# Also called by keepassdx-watch.yml (E1.26, D48) to test a branch that moves the KeePassDX pin; that call passes `ref` (the test branch) and
+# publish='false', so the status of main is never overwritten by a test of another branch.
 
 on:
   push:
@@ -17,12 +19,22 @@ on:
       - 'build.gradle.kts'
       - '.github/workflows/engine.yml'
   workflow_dispatch:
+  workflow_call:
+    inputs:
+      ref:
+        description: 'Branch or commit to test (empty = the commit that started the run)'
+        type: string
+        default: ''
+      publish:
+        description: "'false' = do not write the result to ci-status-engine"
+        type: string
+        default: 'true'
 
 permissions:
   contents: write
 
 concurrency:
-  group: engine-${{ github.ref }}
+  group: engine-${{ inputs.ref || github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -32,6 +44,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
+          ref: ${{ inputs.ref || github.sha }}
           submodules: true
 
       - uses: actions/setup-java@v4
@@ -72,7 +85,7 @@ jobs:
           script: gradle --stacktrace :vault:connectedDebugAndroidTest > emu.log 2>&1
 
       - name: Publish engine status
-        if: always() && github.ref == 'refs/heads/main'
+        if: always() && github.ref == 'refs/heads/main' && (inputs.publish || 'true') != 'false'
         env:
           UTESTS: ${{ steps.utests.outcome }}
           EMU: ${{ steps.emu.outcome }}

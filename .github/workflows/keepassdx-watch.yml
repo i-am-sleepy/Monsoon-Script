@@ -1,0 +1,152 @@
+name: KeePassDX update watcher
+
+# E1.26 (D48). Once a week: look at the newest KeePassDX RELEASE (not every commit). If it is newer than the pin in third_party/keepassdx and at least
+# 7 days old, move the pin on a test branch `keepassdx-update/<tag>`, run the engine tests there (engine.yml: upstream unit tests + our emulator tests) and
+# report. The owner decides whether to merge: a pull request is opened (draft when the tests failed) when the repository allows Actions to open pull
+# requests; the result is always written to the branch `ci-status-keepassdx` (file last-build.txt) with the compare link. Nothing is ever merged here.
+# Run it by hand with "Run workflow" (force = also take a release younger than 7 days). To test a release again, delete its branch.
+
+on:
+  schedule:
+    - cron: '23 4 * * 1'
+  workflow_dispatch:
+    inputs:
+      force:
+        description: 'Also test a release younger than 7 days'
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: keepassdx-watch
+  cancel-in-progress: false
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    outputs:
+      go: ${{ steps.decide.outputs.go }}
+      reason: ${{ steps.decide.outputs.reason }}
+      tag: ${{ steps.find.outputs.tag }}
+      pin_tag: ${{ steps.find.outputs.pin_tag }}
+      published: ${{ steps.find.outputs.published }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: false
+
+      - name: Newest KeePassDX release and the current pin
+        id: find
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          json=$(gh api repos/Kunzisoft/KeePassDX/releases/latest)
+          tag=$(jq -r '.tag_name // empty' <<<"$json")
+          published=$(jq -r '.published_at // empty' <<<"$json")
+          pin_sha=$(git ls-tree HEAD third_party/keepassdx | awk '{print $3}')
+          tags=$(git ls-remote --tags https://github.com/Kunzisoft/KeePassDX.git)
+          tag_sha=$(echo "$tags" | awk -v t="refs/tags/$tag^{}" '$2==t{print $1}')
+          [ -n "$tag_sha" ] || tag_sha=$(echo "$tags" | awk -v t="refs/tags/$tag" '$2==t{print $1}')
+          pin_tag=$(echo "$tags" | awk -v s="$pin_sha" '$1==s{print $2}' | sed 's#refs/tags/##; s#\^{}##' | head -n 1)
+          branch_exists=false
+          if [ -n "$tag" ] && git ls-remote --exit-code --heads origin "keepassdx-update/$tag" >/dev/null 2>&1; then branch_exists=true; fi
+          {
+            echo "tag=$tag"; echo "published=$published"; echo "pin_tag=$pin_tag"
+            echo "pin_sha=$pin_sha"; echo "tag_sha=$tag_sha"; echo "branch_exists=$branch_exists"
+          } | tee -a "$GITHUB_OUTPUT"
+
+      - name: Decide
+        id: decide
+        env:
+          PIN_SHA: ${{ steps.find.outputs.pin_sha }}
+          PIN_TAG: ${{ steps.find.outputs.pin_tag }}
+          TAG: ${{ steps.find.outputs.tag }}
+          TAG_SHA: ${{ steps.find.outputs.tag_sha }}
+          PUBLISHED: ${{ steps.find.outputs.published }}
+          BRANCH_EXISTS: ${{ steps.find.outputs.branch_exists }}
+          FORCE: ${{ inputs.force }}
+        run: |
+          tools/keepassdx_decide.sh | tee -a "$GITHUB_OUTPUT"
+          { echo "### KeePassDX watcher"; echo; sed -n 's/^reason=//p' "$GITHUB_OUTPUT" | tail -n 1; } >> "$GITHUB_STEP_SUMMARY"
+
+  branch:
+    needs: check
+    if: needs.check.outputs.go == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: true
+
+      - name: Move the pin on a test branch
+        env:
+          TAG: ${{ needs.check.outputs.tag }}
+          PIN_TAG: ${{ needs.check.outputs.pin_tag }}
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions"
+          git config user.email "github-actions@users.noreply.github.com"
+          git -C third_party/keepassdx fetch --depth 1 origin "refs/tags/$TAG:refs/tags/$TAG"
+          git -C third_party/keepassdx checkout -q "tags/$TAG"
+          git checkout -q -b "keepassdx-update/$TAG"
+          git add third_party/keepassdx
+          git commit -q -m "Test: move the KeePassDX pin from ${PIN_TAG:-the current pin} to $TAG (weekly watcher, D48)"
+          git push origin "keepassdx-update/$TAG"
+
+  engine:
+    needs: [check, branch]
+    uses: ./.github/workflows/engine.yml
+    with:
+      ref: keepassdx-update/${{ needs.check.outputs.tag }}
+      publish: 'false'
+    permissions:
+      contents: write
+
+  report:
+    needs: [check, branch, engine]
+    if: always() && needs.branch.result == 'success'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Write the result and open a pull request
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.check.outputs.tag }}
+          PIN_TAG: ${{ needs.check.outputs.pin_tag }}
+          PUBLISHED: ${{ needs.check.outputs.published }}
+          ENGINE: ${{ needs.engine.result }}
+        run: |
+          set -u
+          branch="keepassdx-update/$TAG"
+          repo="${{ github.repository }}"
+          if [ "$ENGINE" = "success" ]; then verdict="tests PASSED"; else verdict="tests FAILED (${ENGINE})"; fi
+          compare="${{ github.server_url }}/$repo/compare/main...$branch"
+          run="${{ github.server_url }}/$repo/actions/runs/${{ github.run_id }}"
+          pr=none
+          body="KeePassDX $TAG (released $PUBLISHED) instead of ${PIN_TAG:-the current pin}. Engine tests on this branch: $verdict. Run: $run. The tests are an early warning, not a guarantee (D48). Merge it only if you want the update."
+          draft=""; [ "$ENGINE" = "success" ] || draft="--draft"
+          if url=$(gh pr create --base main --head "$branch" --title "KeePassDX $TAG ($verdict)" --body "$body" $draft 2>/tmp/pr.err); then pr="$url"; else pr="not opened: $(tr '\n' ' ' </tmp/pr.err | cut -c1-200)"; fi
+          d="$RUNNER_TEMP/status"; mkdir -p "$d"
+          {
+            echo "result: $verdict"
+            echo "release: $TAG (published $PUBLISHED)"
+            echo "pin before: ${PIN_TAG:-unknown}"
+            echo "test branch: $branch"
+            echo "compare: $compare"
+            echo "pull request: $pr"
+            echo "run: $run"
+            echo "time: $(date -u +%FT%TZ)"
+          } > "$d/last-build.txt"
+          cat "$d/last-build.txt" >> "$GITHUB_STEP_SUMMARY"
+          cd "$d"
+          git init -q -b ci-status-keepassdx
+          git config user.name "github-actions"
+          git config user.email "github-actions@users.noreply.github.com"
+          git add last-build.txt
+          git commit -qm "KeePassDX watcher: $TAG $verdict"
+          git push -f "https://x-access-token:${{ github.token }}@github.com/$repo.git" ci-status-keepassdx
