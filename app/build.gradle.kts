@@ -91,6 +91,11 @@ dependencies {
     // E1.21 (D102, owner allowed): builds the content and style of Android 11+ inline Autofill suggestions (the chips in the keyboard strip).
     implementation("androidx.autofill:autofill:1.3.0")
 
+    // E1.29 (D111, owner allowed in D106): receives the logins another app hands over through Android's credential transfer (Credential Exchange Format).
+    // Used only by the Import screen, behind one small class (CredentialTransfer). The second part is the Play-services version for phones below Android 14.
+    implementation("androidx.credentials.providerevents:providerevents:1.0.0-beta01")
+    implementation("androidx.credentials.providerevents:providerevents-play-services:1.0.0-beta01")
+
     // Pure-JVM unit tests for the language engines (run in CI, see .github/workflows/build.yml).
     testImplementation("junit:junit:4.13.2")
 }

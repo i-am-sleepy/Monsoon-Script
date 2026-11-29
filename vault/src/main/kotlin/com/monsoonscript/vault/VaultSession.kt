@@ -767,7 +767,30 @@ class VaultSession(
     fun importLogins(source: Uri, folderName: String): ImportResult {
         val d = requireWritable()
         val clean = checkGroupName(d, folderName)
-        val parsed = CsvImport.parse(readImportText(source))
+        return importParsed(d, clean, CsvImport.parse(readImportText(source)))
+    }
+
+    /**
+     * E1.29 (D111): the same import for what another app hands over through Android's credential transfer (CXF JSON, see [CxfImport]), read from [data] (the
+     * pipe the app writes into; it is closed here) with the same limit, folder, same-login check and single save as [importLogins]. Android apps the logins
+     * belong to are stored as the "AndroidApp" fields (D32), so the autofill still finds them.
+     */
+    @Synchronized
+    fun importTransfer(data: java.io.InputStream, folderName: String): ImportResult {
+        try {
+            val d = requireWritable()
+            val clean = checkGroupName(d, folderName)
+            return importParsed(d, clean, CxfImport.parse(readLimited { data }))
+        } finally {
+            try {
+                data.close()
+            } catch (e: IOException) {
+                // nothing left to do
+            }
+        }
+    }
+
+    private fun importParsed(d: DatabaseInfo, clean: String, parsed: CsvImport.Parsed): ImportResult {
         parsed.problem?.let { throw VaultException(VaultError.INVALID, it) }
         val root = d.rootGroup ?: throw VaultException(VaultError.INTERNAL, "The vault has no root folder")
         val bin = binId(d)
@@ -796,7 +819,8 @@ class VaultSession(
                     target = it
                 } ?: throw VaultException(VaultError.INTERNAL, "The engine could not create a folder")
                 val notes = if (stored == null) login.notes else IMPORT_NOTE + (if (login.notes.isEmpty()) "" else "\n\n" + login.notes)
-                val draft = EntryDraft(null, idOf(group.nodeId), login.title, login.username, login.password, login.url, notes, emptyList(), otp = login.otp)
+                val appFields = login.apps.mapIndexed { n, pkg -> FieldItem(if (n == 0) APP_FIELD else APP_FIELD + n, pkg, false) }
+                val draft = EntryDraft(null, idOf(group.nodeId), login.title, login.username, login.password, login.url, notes, appFields, otp = login.otp)
                 val otp = try {
                     otpFieldFor(d, draft)
                 } catch (e: VaultException) {
@@ -822,13 +846,16 @@ class VaultSession(
         return ImportResult(
             format = parsed.format, added = added, keptBoth = keptBoth, skipped = skipped, notLogins = parsed.notLogins, noPassword = parsed.noPassword,
             failed = failed, codesDropped = codesDropped, groupId = if (added + keptBoth > 0) target?.let { idOf(it.nodeId) } else null, saved = saved,
+            passkeys = parsed.passkeys,
         )
     }
 
-    /** The text of the picked CSV file, at most [MAX_IMPORT_BYTES] (TOO_BIG above that). */
-    private fun readImportText(source: Uri): String {
+    /** The text of the picked CSV file or of the transfer, at most [MAX_IMPORT_BYTES] (TOO_BIG above that). */
+    private fun readImportText(source: Uri): String = readLimited { streams.input(source) }
+
+    private fun readLimited(open: () -> java.io.InputStream): String {
         try {
-            streams.input(source).use { input ->
+            open().use { input ->
                 val out = java.io.ByteArrayOutputStream()
                 val buffer = ByteArray(64 * 1024)
                 var total = 0L

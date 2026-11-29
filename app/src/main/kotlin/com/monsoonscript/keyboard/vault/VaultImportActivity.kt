@@ -3,19 +3,26 @@ package com.monsoonscript.keyboard.vault
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
+import android.os.ParcelFileDescriptor
 import android.provider.DocumentsContract
 import android.widget.EditText
 import android.widget.Toast
 import com.monsoonscript.keyboard.R
+import com.monsoonscript.keyboard.voice.CrashLog
 import com.monsoonscript.vault.ImportResult
 import com.monsoonscript.vault.VaultError
 import com.monsoonscript.vault.VaultException
+import java.io.IOException
 
 /**
  * The vault's Import screen (E1.23, D104): bring the logins of another password manager (or Google Password Manager / Chrome) into the vault from the CSV file it
  * exported. Three steps on one page: choose the file, name the folder the logins go to, read the summary. The file is read INSIDE the vault process (only its
  * address travels), so no password passes through this process; the vault writes once at the end. A CSV file is plain text, so afterwards the screen offers to
  * delete it. Needs the vault unlocked and writable, like every screen that changes it.
+ *
+ * E1.29 (D111): the other way in is Android's direct transfer, no file at all: name the folder, Android shows the apps that can hand over their logins, the owner
+ * confirms there, and the data comes back to this screen as one text (see [CredentialTransfer]). It is pushed into the vault process through a pipe, never
+ * saved and never put in the screen's saved state; the vault then applies the same rules as for the CSV.
  */
 internal class VaultImportActivity : VaultBaseActivity() {
     private var file: Uri? = null
@@ -26,6 +33,13 @@ internal class VaultImportActivity : VaultBaseActivity() {
     private var deleted: Boolean? = null
     private var box: EditText? = null
 
+    /** The direct-transfer page is showing (E1.29). */
+    private var transfer = false
+    /** The summary on screen comes from a direct transfer, not from a file. */
+    private var viaTransfer = false
+    /** A sentence on the transfer page about what just happened (nothing offered, window closed, failed). */
+    private var transferNote: String? = null
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         if (savedInstanceState != null) {
@@ -35,6 +49,8 @@ internal class VaultImportActivity : VaultBaseActivity() {
             @Suppress("DEPRECATION")
             result = savedInstanceState.getParcelable(KEY_RESULT)
             deleted = if (savedInstanceState.containsKey(KEY_DELETED)) savedInstanceState.getBoolean(KEY_DELETED) else null
+            transfer = savedInstanceState.getBoolean(KEY_TRANSFER)
+            viaTransfer = savedInstanceState.getBoolean(KEY_VIA_TRANSFER)
         }
         render()
     }
@@ -46,6 +62,8 @@ internal class VaultImportActivity : VaultBaseActivity() {
         outState.putString(KEY_FOLDER, box?.text?.toString() ?: folder)
         outState.putParcelable(KEY_RESULT, result)
         deleted?.let { outState.putBoolean(KEY_DELETED, it) }
+        outState.putBoolean(KEY_TRANSFER, transfer)
+        outState.putBoolean(KEY_VIA_TRANSFER, viaTransfer)
     }
 
     private fun render() {
@@ -56,12 +74,32 @@ internal class VaultImportActivity : VaultBaseActivity() {
             box = null
             when {
                 done != null -> showSummary(c, done)
+                transfer && file == null -> {
+                    c.add(header(getString(R.string.import_transfer_header)))
+                    c.add(note(getString(R.string.import_transfer_how)))
+                    transferNote?.let { c.add(note(it)) }
+                    c.add(header(getString(R.string.import_folder_header)))
+                    val field = textBox(getString(R.string.import_folder_hint)).also {
+                        it.setText(folder.ifEmpty { getString(R.string.import_folder_default) })
+                        it.setSelection(it.text.length)
+                        box = it
+                    }
+                    c.add(padded(field, 20, 6))
+                    c.add(note(getString(R.string.import_folder_note)))
+                    c.add(gap(8))
+                    c.add(padded(filledButton(getString(R.string.import_transfer_start)) { startTransfer() }, 20, 6))
+                    c.add(padded(outlineButton(getString(R.string.import_transfer_back)) { backToStart() }, 20, 6))
+                }
                 file == null -> {
+                    c.add(header(getString(R.string.import_transfer_header)))
+                    c.add(note(getString(R.string.import_transfer_intro)))
+                    c.add(padded(filledButton(getString(R.string.import_transfer_button)) { openTransferPage() }, 20, 6))
+                    c.add(gap(8))
                     c.add(header(getString(R.string.import_how_header)))
                     c.add(note(getString(R.string.import_how)))
                     c.add(note(getString(R.string.import_plain_warning)))
                     c.add(gap(8))
-                    c.add(padded(filledButton(getString(R.string.import_choose)) { pick() }, 20, 6))
+                    c.add(padded(outlineButton(getString(R.string.import_choose)) { pick() }, 20, 6))
                 }
                 else -> {
                     c.add(header(getString(R.string.import_file)))
@@ -85,7 +123,7 @@ internal class VaultImportActivity : VaultBaseActivity() {
 
     private fun showSummary(c: android.widget.LinearLayout, r: ImportResult) {
         with(ui) {
-            c.add(header(getString(R.string.import_done_header, r.format.ifEmpty { "CSV" })))
+            c.add(header(if (viaTransfer) getString(R.string.import_done_transfer, r.format.ifEmpty { "?" }) else getString(R.string.import_done_header, r.format.ifEmpty { "CSV" })))
             c.add(infoRow(getString(R.string.import_added), r.added.toString()))
             if (r.keptBoth > 0) c.add(infoRow(getString(R.string.import_kept_both), r.keptBoth.toString()))
             c.add(infoRow(getString(R.string.import_skipped), r.skipped.toString()))
@@ -93,6 +131,7 @@ internal class VaultImportActivity : VaultBaseActivity() {
             if (r.noPassword > 0) c.add(infoRow(getString(R.string.import_no_password), r.noPassword.toString()))
             if (r.codesDropped > 0) c.add(infoRow(getString(R.string.import_codes_dropped), r.codesDropped.toString()))
             if (r.failed > 0) c.add(infoRow(getString(R.string.import_failed), r.failed.toString()))
+            if (r.passkeys > 0) c.add(infoRow(getString(R.string.import_passkeys_found), r.passkeys.toString()))
             if (r.added + r.keptBoth > 0) c.add(infoRow(getString(R.string.import_folder_header), folder))
             if (r.keptBoth > 0) c.add(note(getString(R.string.import_kept_both_note)))
             if (r.added + r.keptBoth == 0) c.add(note(getString(R.string.import_nothing_new)))
@@ -153,7 +192,81 @@ internal class VaultImportActivity : VaultBaseActivity() {
         busy.show(getString(R.string.import_working))
         call({ it.importLogins(uri, name) }, fail = { failed(it) }) { r ->
             busy.hide()
+            viaTransfer = false
             if (r.saved) show(r) else askConflict { show(r) } // D50: the vault file changed elsewhere, the owner chooses first
+        }
+    }
+
+    // ------------------------------------------------------------------------------------------------------------------------ direct transfer (E1.29)
+
+    private fun openTransferPage() {
+        transfer = true
+        transferNote = null
+        render()
+    }
+
+    private fun backToStart() {
+        transfer = false
+        transferNote = null
+        render()
+    }
+
+    private fun startTransfer() {
+        val name = box?.text?.toString().orEmpty().trim()
+        if (name.isEmpty()) {
+            Toast.makeText(this, R.string.import_folder_needed, Toast.LENGTH_LONG).show()
+            return
+        }
+        folder = name
+        transferNote = null
+        CredentialTransfer.start(this) { outcome ->
+            if (!alive) return@start
+            when (outcome) {
+                is CredentialTransfer.Outcome.Data -> sendTransfer(outcome.json, name)
+                CredentialTransfer.Outcome.Cancelled -> noteOnTransferPage(getString(R.string.import_transfer_cancelled))
+                CredentialTransfer.Outcome.NoExporter -> noteOnTransferPage(getString(R.string.import_transfer_none))
+                is CredentialTransfer.Outcome.Failed -> {
+                    try {
+                        CrashLog.record(this, "Credential transfer", outcome.error)
+                    } catch (x: Throwable) {
+                        // the record must never be the next problem
+                    }
+                    noteOnTransferPage(getString(R.string.import_transfer_failed, outcome.error.javaClass.simpleName))
+                }
+            }
+        }
+    }
+
+    private fun noteOnTransferPage(text: String) {
+        transferNote = text
+        render()
+    }
+
+    /** Hands the text to the vault process through a pipe: it never has to fit in one Binder message and is never written to a file. */
+    private fun sendTransfer(json: String, name: String) {
+        busy.show(getString(R.string.import_working))
+        call({ v ->
+            val pipe = ParcelFileDescriptor.createPipe()
+            Thread {
+                try {
+                    ParcelFileDescriptor.AutoCloseOutputStream(pipe[1]).use { it.write(json.toByteArray(Charsets.UTF_8)) }
+                } catch (e: IOException) {
+                    // the vault stopped reading (locked, too big): its answer says why
+                }
+            }.start()
+            try {
+                v.importTransfer(pipe[0], name)
+            } finally {
+                try {
+                    pipe[0].close()
+                } catch (e: IOException) {
+                    // already closed
+                }
+            }
+        }, fail = { failed(it) }) { r ->
+            busy.hide()
+            viaTransfer = true
+            if (r.saved) show(r) else askConflict { show(r) } // D50, as for the CSV
         }
     }
 
@@ -178,6 +291,9 @@ internal class VaultImportActivity : VaultBaseActivity() {
         folder = ""
         result = null
         deleted = null
+        transfer = false
+        viaTransfer = false
+        transferNote = null
         render()
     }
 
@@ -205,5 +321,7 @@ internal class VaultImportActivity : VaultBaseActivity() {
         const val KEY_FOLDER = "folder"
         const val KEY_RESULT = "result"
         const val KEY_DELETED = "deleted"
+        const val KEY_TRANSFER = "transfer"
+        const val KEY_VIA_TRANSFER = "viaTransfer"
     }
 }

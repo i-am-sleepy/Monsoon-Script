@@ -891,6 +891,65 @@ class VaultSessionTest {
         expectError(VaultError.READ_ONLY) { ro.importLogins(csv(googleCsv), "X") }
     }
 
+    // ---------------------------------------------------------------- the direct transfer (E1.29, D111)
+
+    private fun transfer(json: String) = java.io.ByteArrayInputStream(json.toByteArray(Charsets.UTF_8))
+
+    private val cxf = """{"version":{"major":1,"minor":0},"exporterDisplayName":"Example Manager","accounts":[{"items":[
+        {"title":"GitHub","scope":{"urls":["https://github.com/login"]},"credentials":[{"type":"basic-auth","username":{"value":"me@example.com"},"password":{"value":"pw-1"}},{"type":"totp","secret":"$rfcBase32"}]},
+        {"title":"Shop app","scope":{"androidApps":[{"bundleId":"com.example.shop"},{"bundleId":"com.example.shop2"}]},"credentials":[{"type":"basic-auth","username":{"value":"me"},"password":{"value":"pw-2"}},{"type":"note","content":{"value":"my note"}}]},
+        {"title":"Passkey only","credentials":[{"type":"passkey","rpId":"x.example"}]}]}]}"""
+
+    @Test
+    fun aTransferAddsLoginsWithTheirCodesAndAppsAndCountsPasskeys() {
+        val s = newVault()
+        val r = s.importTransfer(transfer(cxf), "Transferred")
+        assertEquals("Example Manager", r.format)
+        assertEquals(2, r.added)
+        assertEquals(1, r.passkeys)
+        assertEquals(0, r.codesDropped)
+        assertTrue(r.saved)
+        s.lock()
+        val again = openVault()
+        val entries = again.list(folderId(again, "Transferred")).entries
+        assertEquals(setOf("GitHub", "Shop app"), entries.map { it.title }.toSet())
+        val gh = entries.single { it.title == "GitHub" }
+        assertEquals("pw-1", String(again.password(gh.id)))
+        assertTrue(gh.hasOtp)
+        val shop = entries.single { it.title == "Shop app" }
+        assertEquals("my note", again.entry(shop.id).notes)
+        assertEquals(listOf("Shop app"), again.matches("", "com.example.shop").map { it.title }) // the autofill finds the entry by its app (D32)
+        assertEquals(listOf("Shop app"), again.matches("", "com.example.shop2").map { it.title })
+    }
+
+    @Test
+    fun aTransferFollowsTheSameRulesAsTheCsvImport() {
+        val s = newVault()
+        s.importTransfer(transfer(cxf), "One")
+        val again = s.importTransfer(transfer(cxf), "Two") // the same logins again: nothing new, no empty folder
+        assertEquals(0, again.added)
+        assertEquals(2, again.skipped)
+        assertTrue(s.list(null).groups.none { it.name == "Two" })
+        val other = s.importTransfer(transfer(cxf.replace("pw-1", "newer-pw")), "Three") // same login, another password: both kept
+        assertEquals(1, other.keptBoth)
+        assertEquals(1, other.skipped)
+    }
+
+    @Test
+    fun anUnusableTransferChangesNothingAndNeedsAnOpenWritableVault() {
+        val s = newVault()
+        expectError(VaultError.INVALID) { s.importTransfer(transfer("not json"), "X") }
+        expectError(VaultError.INVALID) { s.importTransfer(transfer("{\"accounts\":[]}"), "X") }
+        expectError(VaultError.INVALID) { s.importTransfer(transfer(cxf), "  ") }
+        assertTrue(s.list(null).groups.none { it.name == "X" })
+        assertEquals(0, s.info().entryCount)
+        s.lock()
+        expectError(VaultError.LOCKED) { s.importTransfer(transfer(cxf), "X") }
+        val ro = session()
+        ro.open(store(), pw, null, readOnly = true)
+        expectError(VaultError.READ_ONLY) { ro.importTransfer(transfer(cxf), "X") }
+    }
+
     // ---------------------------------------------------------------- restore to the original folder, folder list, older versions (E1.24)
 
     @Test

@@ -10,14 +10,33 @@ package com.monsoonscript.vault
  * not kept: the owner names the folder for the whole import.
  */
 object CsvImport {
-    /** One login read from the file. [otp] is the one-time code key or otpauth link as written in the file, "" = none. */
-    class Login(val title: String, val url: String, val username: String, val password: String, val notes: String, val otp: String)
+    /**
+     * One login read from the file. [otp] is the one-time code key or otpauth link as written in the file, "" = none. [apps]: Android package names the login
+     * belongs to (only the credential transfer, [CxfImport], knows them; the CSV files do not).
+     */
+    class Login(
+        val title: String,
+        val url: String,
+        val username: String,
+        val password: String,
+        val notes: String,
+        val otp: String,
+        val apps: List<String> = emptyList(),
+    )
 
     /**
      * [problem] is a sentence for the owner when the file cannot be used (then [logins] is empty and nothing should be imported).
      * [notLogins]: rows of another kind (notes, cards, identities). [noPassword]: logins without a password and without a one-time code.
+     * [passkeys]: passkeys the data holds (only the credential transfer can carry them); they are counted here, never stored as logins.
      */
-    class Parsed(val format: String, val logins: List<Login>, val notLogins: Int, val noPassword: Int, val problem: String? = null)
+    class Parsed(
+        val format: String,
+        val logins: List<Login>,
+        val notLogins: Int,
+        val noPassword: Int,
+        val problem: String? = null,
+        val passkeys: Int = 0,
+    )
 
     private val TITLE = listOf("name", "title", "sitename", "itemname", "entryname", "label")
     private val URL = listOf("url", "loginuri", "website", "weburl", "loginurl", "uri", "webaddress", "address", "site", "origin", "hostname", "link")

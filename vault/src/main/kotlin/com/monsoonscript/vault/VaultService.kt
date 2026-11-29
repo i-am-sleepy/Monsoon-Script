@@ -10,6 +10,7 @@ import android.net.Uri
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
+import android.os.ParcelFileDescriptor
 import android.os.Process
 import com.kunzisoft.keepass.database.crypto.kdf.KdfLimits
 import com.kunzisoft.keepass.database.crypto.kdf.Limits
@@ -162,6 +163,8 @@ class VaultService : Service() {
         override fun historyPassword(id: String?, index: Int): CharArray = onEngine { session.historyPassword(need(id), index) }
         override fun restoreVersion(id: String?, index: Int): Change = onEngine { session.restoreVersion(need(id), index) }
         override fun importLogins(file: Uri?, folderName: String?): ImportResult = onEngine { session.importLogins(need(file), need(folderName)) }
+        override fun importTransfer(data: ParcelFileDescriptor?, folderName: String?): ImportResult =
+            onEngine { session.importTransfer(ParcelFileDescriptor.AutoCloseInputStream(need(data)), need(folderName)) }
 
         override fun check(): CheckReport = onEngine { session.check() }
 

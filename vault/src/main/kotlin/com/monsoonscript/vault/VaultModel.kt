@@ -206,6 +206,8 @@ data class ImportResult(
     val codesDropped: Int,
     val groupId: String?,
     val saved: Boolean,
+    /** Passkeys the transfer held (E1.29); they are not stored yet. */
+    val passkeys: Int = 0,
 ) : Parcelable
 
 /** What a group on the vault check screen (E1.28) is. */

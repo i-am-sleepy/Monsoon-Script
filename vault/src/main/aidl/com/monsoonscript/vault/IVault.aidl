@@ -1,6 +1,7 @@
 package com.monsoonscript.vault;
 
 import android.net.Uri;
+import android.os.ParcelFileDescriptor;
 import com.monsoonscript.vault.BackupInfo;
 import com.monsoonscript.vault.Change;
 import com.monsoonscript.vault.CheckReport;
@@ -77,6 +78,12 @@ interface IVault {
      * the file cannot be used; nothing is changed then.
      */
     ImportResult importLogins(in Uri file, String folderName);
+
+    /**
+     * The same import for what another app hands over through Android's credential transfer (E1.29, D111): the transfer text (CXF JSON) is read from [data], the
+     * read end of a pipe the app writes into, so it never has to fit in one Binder message and is never written to a file.
+     */
+    ImportResult importTransfer(in ParcelFileDescriptor data, String folderName);
 
     /** The vault check (E1.28): copies of the same login, one login saved with different passwords, one password on several sites. */
     CheckReport check();
