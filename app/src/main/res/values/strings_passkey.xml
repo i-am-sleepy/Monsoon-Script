@@ -17,4 +17,11 @@
     <string name="passkey_err_no_hash">The browser did not send what is needed to sign in.</string>
     <string name="passkey_err_not_found">That passkey is not in the vault any more.</string>
     <string name="passkey_err_exists">The vault already has a passkey for this account.</string>
+    <!-- Vault Settings row (E1.30.5) -->
+    <string name="passkey_setting_header">Passkeys</string>
+    <string name="passkey_setting_title">Passkeys in other apps and websites</string>
+    <string name="passkey_setting_summary">Tap to choose Monsoon Script vault in Android\'s passkey settings</string>
+    <string name="passkey_setting_note">Passkeys you make or use in Chrome and other apps can be kept in this vault. Android asks you to confirm, and the vault must be unlocked when a passkey is used. Logins stay with Autofill above.</string>
+    <string name="passkey_setting_unsupported">Passkeys in the vault need Android 14 or newer.</string>
+    <string name="passkey_open_failed">Open Android Settings, search for \"Passkeys\" or \"Passwords\" and choose \"Monsoon Script vault\".</string>
 </resources>

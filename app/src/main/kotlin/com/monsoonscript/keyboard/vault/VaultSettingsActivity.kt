@@ -10,6 +10,7 @@ import android.widget.TextView
 import android.widget.Toast
 import com.monsoonscript.keyboard.R
 import com.monsoonscript.keyboard.autofill.AutofillSetup
+import com.monsoonscript.keyboard.passkey.PasskeySetup
 import com.monsoonscript.vault.VaultInfo
 
 /**
@@ -56,6 +57,13 @@ internal class VaultSettingsActivity : VaultBaseActivity() {
                 c.add(note(getString(R.string.autofill_save_note)))
             } else {
                 c.add(note(getString(R.string.autofill_setting_unsupported)))
+            }
+            c.add(header(getString(R.string.passkey_setting_header)))
+            if (PasskeySetup.supported()) {
+                c.add(passkeyRow())
+                c.add(note(getString(R.string.passkey_setting_note)))
+            } else {
+                c.add(note(getString(R.string.passkey_setting_unsupported)))
             }
             c.add(header(getString(R.string.vault_this_vault)))
             c.add(infoRow(getString(R.string.vault_file), prefs.fileName.ifEmpty { "-" }))
@@ -149,6 +157,16 @@ internal class VaultSettingsActivity : VaultBaseActivity() {
             addView(labels, ui.weighted())
             addView(ui.chevron())
             setOnClickListener { AutofillSetup.request(this@VaultSettingsActivity, REQ_AUTOFILL) }
+        }
+    }
+
+    /** "Passkeys in other apps and websites" (E1.30.5): a tap opens Android's passkey settings, where the owner picks the vault (Android does not tell an app whether it is picked). */
+    private fun passkeyRow(): View {
+        val labels = ui.texts(getString(R.string.passkey_setting_title), getString(R.string.passkey_setting_summary))
+        return ui.row().apply {
+            addView(labels, ui.weighted())
+            addView(ui.chevron())
+            setOnClickListener { PasskeySetup.open(this@VaultSettingsActivity) }
         }
     }
 
