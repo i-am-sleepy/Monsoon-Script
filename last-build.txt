@@ -1,0 +1,51 @@
+result: success
+engine unit tests: success
+emulator tests: success
+run: #27 https://github.com/i-am-sleepy/Monsoon-Script/actions/runs/46418151530
+commit: 8b43e9c2d7c19b1d405b4205d9f23f77c086f502
+engine pin: unknown
+time: 2026-11-30T12:29:21Z
+
+--- emulator errors ---
+
+--- emulator tail ---
+
+> Task :vault:compileDebugKotlin
+> Task :vault:compileDebugJavaWithJavac
+> Task :vault:bundleLibCompileToJarDebug
+> Task :vault:bundleLibRuntimeToJarDebug
+> Task :vault:processDebugJavaRes
+> Task :vault:bundleLibRuntimeToDirDebug
+> Task :vault:mergeLibDexDebugAndroidTest
+> Task :vault:compileDebugAndroidTestKotlin
+> Task :vault:compileDebugAndroidTestJavaWithJavac NO-SOURCE
+> Task :vault:dexBuilderDebugAndroidTest
+> Task :vault:mergeDebugAndroidTestGlobalSynthetics FROM-CACHE
+> Task :vault:processDebugAndroidTestJavaRes
+> Task :vault:mergeProjectDexDebugAndroidTest
+> Task :vault:mergeDebugAndroidTestJavaResource
+> Task :vault:packageDebugAndroidTest
+> Task :vault:createDebugAndroidTestApkListingFileRedirect
+[EmulatorConsole]: Failed to start Emulator console for 5554
+
+> Task :vault:connectedDebugAndroidTest
+Starting 140 tests on emulator-5554 - 14
+
+emulator-5554 - 14 Tests 23/140 completed. (0 skipped) (0 failed)
+emulator-5554 - 14 Tests 25/140 completed. (0 skipped) (0 failed)
+emulator-5554 - 14 Tests 40/140 completed. (0 skipped) (0 failed)
+emulator-5554 - 14 Tests 42/140 completed. (0 skipped) (0 failed)
+emulator-5554 - 14 Tests 50/140 completed. (0 skipped) (0 failed)
+emulator-5554 - 14 Tests 53/140 completed. (0 skipped) (0 failed)
+emulator-5554 - 14 Tests 59/140 completed. (0 skipped) (0 failed)
+emulator-5554 - 14 Tests 67/140 completed. (0 skipped) (0 failed)
+emulator-5554 - 14 Tests 80/140 completed. (0 skipped) (0 failed)
+emulator-5554 - 14 Tests 91/140 completed. (0 skipped) (0 failed)
+emulator-5554 - 14 Tests 107/140 completed. (0 skipped) (0 failed)
+emulator-5554 - 14 Tests 115/140 completed. (0 skipped) (0 failed)
+emulator-5554 - 14 Tests 125/140 completed. (0 skipped) (0 failed)
+Finished 140 tests on emulator-5554 - 14
+gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/emu-1796041532946.json
+
+BUILD SUCCESSFUL in 3m 48s
+103 actionable tasks: 47 executed, 21 from cache, 35 up-to-date
