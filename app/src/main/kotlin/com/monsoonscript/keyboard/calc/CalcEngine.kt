@@ -15,6 +15,8 @@ class CalcOffer(
     val value: String,
     val endsWithEquals: Boolean,
     val spaced: Boolean,
+    /** The calculation was followed by one space (typed, or added when a suggestion was tapped): [typed] includes it and the answer goes before it / replaces it. */
+    val trailingSpace: Boolean = false,
 ) {
     /** The chip that adds the answer after the calculation. */
     val appendLabel: String get() = if (endsWithEquals) value else "= $value"
@@ -22,9 +24,15 @@ class CalcOffer(
     /** The chip that replaces the calculation by the answer. */
     val replaceLabel: String get() = "\u2192 $value"
 
-    val appendText: String get() = if (endsWithEquals) (if (spaced) " $value" else value) else if (spaced) " = $value" else "=$value"
+    val appendText: String
+        get() = when {
+            endsWithEquals -> if (trailingSpace || !spaced) value else " $value"
+            trailingSpace -> "= $value"
+            spaced -> " = $value"
+            else -> "=$value"
+        }
 
-    val replaceText: String get() = value
+    val replaceText: String get() = if (trailingSpace) "$value " else value
 }
 
 /**
@@ -86,8 +94,12 @@ object CalcEngine {
      * The offer for the calculation that ends [before] (the text before the cursor, its last line), or null. [radians] picks the angle unit of the trig functions.
      */
     fun offer(before: CharSequence, radians: Boolean = false): CalcOffer? {
-        val total = before.length
-        if (total == 0 || !canEnd(before)) return null
+        val whole = before.length
+        if (whole == 0) return null
+        // one space after the calculation does not end it (a tapped suggestion adds one, and so does a quick space): look at what comes before it
+        val trailing = whole >= 2 && before[whole - 1] == ' ' && before[whole - 2] != ' '
+        val total = if (trailing) whole - 1 else whole
+        if (!canEnd(before, total)) return null
         var from = max(0, total - WINDOW)
         for (i in total - 1 downTo from) if (before[i] == '\n') {
             from = i + 1
@@ -112,22 +124,24 @@ object CalcEngine {
             val eq = sub.trimEnd().endsWith("=")
             if (!eq && looksLikeNonMath(sub)) return null // a date, a range, a phone number: not even its shorter tails (5/2026 in 12/5/2026) are sums
             val value = if (bangla) CalcFormat.toBangla(r.value) else r.value
-            return CalcOffer(from + i, orig.substring(i), value, eq, r.spaced || orig.indexOf(' ', i) >= 0)
+            val typed = orig.substring(i) + if (trailing) " " else ""
+            return CalcOffer(from + i, typed, value, eq, r.spaced || orig.indexOf(' ', i) >= 0, trailing)
         }
         return null
     }
 
     /** Can a calculation end with the last character? Digits, closing brackets, % ! = and a few signs always; a letter only as the end of a unit, base or constant word. */
-    private fun canEnd(s: CharSequence): Boolean {
-        val c = s[s.length - 1]
+    private fun canEnd(s: CharSequence, end: Int): Boolean {
+        if (end <= 0) return false
+        val c = s[end - 1]
         if (c in '0'..'9' || CalcFormat.isBanglaDigit(c)) return true
         when (c) {
             ')', ']', '}', '%', '!', '=', '\u00B2', '\u00B3', '\u00B0', '\u03C0' -> return true
         }
         if (!c.isLetter()) return false
-        var i = s.length - 1
+        var i = end - 1
         while (i > 0 && s[i - 1].isLetter()) i--
-        val word = s.subSequence(i, s.length).toString().lowercase()
+        val word = s.subSequence(i, end).toString().lowercase()
         return word in CONSTANTS || word in BASE_WORDS || CalcUnits.find(word) != null
     }
 

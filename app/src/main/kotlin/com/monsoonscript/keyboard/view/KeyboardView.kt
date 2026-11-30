@@ -617,13 +617,19 @@ class KeyboardView(context: Context) : View(context) {
             if (stripShown) {
                 for (k in Layouts.stripLeft) {
                     if (k.code == Codes.LANG && !languageKeyEnabled) continue
+                    if (k.code == Codes.LANG) {
+                        // the language key sits flush at the left edge and is only as wide as its label needs: the suggestions get the room (D112)
+                        val right = padX + dp(34f)
+                        kl.add(k); rl.add(RectF(dp(1f), 0f, right, stripH)); x = right
+                        continue
+                    }
                     val cw = iconCell * k.weight
                     kl.add(k); rl.add(RectF(x, 0f, x + cw, stripH)); x += cw
                 }
             }
             stripLeftCount = kl.size
             stripLeadCount = if (kl.isNotEmpty() && kl[0].code == Codes.LANG) 1 else 0
-            stripLeadW = if (stripLeadCount == 1) rl[0].width() else 0f
+            stripLeadW = if (stripLeadCount == 1) rl[0].right - padX else 0f
             stripMicW = if (stripShown && Layouts.stripRight.isNotEmpty()) iconCell else 0f
             if (stripShown) {
                 var rx = w - padX
@@ -1004,7 +1010,7 @@ class KeyboardView(context: Context) : View(context) {
     /** Small rounded pill with the current language (EN / বাং) in the strip, next to the globe. */
     private fun drawLanguagePill(c: Canvas, r: RectF, pressed: Boolean) {
         val ph = stripH * 0.64f
-        val pw = r.width() - dp(8f)
+        val pw = r.width() - dp(3f)
         tmp.set(r.centerX() - pw / 2, r.centerY() - ph / 2, r.centerX() + pw / 2, r.centerY() + ph / 2)
         fillPaint.color = if (pressed) pal.keyPressed else pal.special
         c.drawRoundRect(tmp, ph / 2, ph / 2, fillPaint)

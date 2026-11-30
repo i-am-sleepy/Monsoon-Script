@@ -58,6 +58,7 @@ import com.monsoonscript.keyboard.predict.TextNorm
 import com.monsoonscript.keyboard.predict.WordTracker
 import com.monsoonscript.keyboard.prefs.Prefs
 import com.monsoonscript.keyboard.view.ClipboardPanelView
+import com.monsoonscript.keyboard.view.EdgeFill
 import com.monsoonscript.keyboard.view.EmojiPanelView
 import com.monsoonscript.keyboard.view.CutoutRoot
 import com.monsoonscript.keyboard.view.KeyboardView
@@ -125,7 +126,8 @@ class MonsoonIme : InputMethodService(), KeyboardView.Listener {
     private var calcOn = true
     private var calcRadians = false
     private var calcOffer: CalcOffer? = null
-    private var cutoutOn = false
+    private var edgesOn = true
+    private val edgeFill = EdgeFill({ keyboard?.palette }, { resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE })
 
     /** The run of characters since the last space (shortcuts). It also keeps [calcRun] in step: every place that feeds, clears or rebuilds the one does the same to the other. */
     private val triggerRun = object : TriggerRun() {
@@ -287,7 +289,8 @@ class MonsoonIme : InputMethodService(), KeyboardView.Listener {
         keyboard?.setLanguageOptions(Prefs.languageKey(this), Prefs.spaceSwipe(this))
         keyboard?.setBanglaDigits(Prefs.banglaDigits(this))
         keyboard?.let { kb ->
-            kb.setThemes(ThemeStore.day(this).palette(this), ThemeStore.night(this).palette(this)) // the owner's themes (L10, D75)
+            kb.setThemes(ThemeStore.day(this).palette(this), ThemeStore.night(this).palette(this))
+            applySystemBars() // the bottom bar follows the theme and its picture // the owner's themes (L10, D75)
             kb.setAppearance(Prefs.theme(this), Prefs.numberRow(this), Prefs.emojiKey(this), Prefs.heightPortrait(this), Prefs.heightLandscape(this), Prefs.keyGap(this))
             kb.setTextSizes(Prefs.keyTextSize(this), Prefs.stripTextSize(this))
             applySystemBars() // the theme setting can change the keyboard color
@@ -306,7 +309,7 @@ class MonsoonIme : InputMethodService(), KeyboardView.Listener {
         }
         calcOn = Prefs.calc(this)
         calcRadians = Prefs.calcRadians(this)
-        cutoutOn = Prefs.cutout(this)
+        edgesOn = Prefs.edges(this)
         applyCutoutMode()
         if (!calcOn) calcOffer = null
         autoShow = Prefs.autoShow(this)
@@ -341,7 +344,7 @@ class MonsoonIme : InputMethodService(), KeyboardView.Listener {
         r.orientation = LinearLayout.VERTICAL
         // the notch option: when the window reaches under the camera cutout the keys keep clear of it and the background is painted into the gap (see CutoutRoot)
         r.setOnApplyWindowInsetsListener { view, insets ->
-            val cut = if (cutoutOn && android.os.Build.VERSION.SDK_INT >= 28) insets.displayCutout else null
+            val cut = if (edgesOn && android.os.Build.VERSION.SDK_INT >= 28) insets.displayCutout else null
             (view as CutoutRoot).setCutoutPadding(cut?.safeInsetLeft ?: 0, cut?.safeInsetRight ?: 0)
             view.onApplyWindowInsets(insets)
         }
@@ -676,9 +679,12 @@ class MonsoonIme : InputMethodService(), KeyboardView.Listener {
     private fun applySystemBars() {
         val v = keyboard ?: return
         val w = window?.window ?: return
-        w.setBackgroundDrawable(ColorDrawable(v.backgroundColor))
+        // with a picture on the keys the bar at the bottom shows the picture too (the phone's bar color is see-through and the window behind it is the picture), else the plain theme color
+        val fill = edgesOn && v.palette.backdrop != null
+        w.setBackgroundDrawable(if (fill) edgeFill else ColorDrawable(v.backgroundColor))
+        if (fill) edgeFill.invalidateSelf()
         w.addFlags(WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS)
-        w.navigationBarColor = v.backgroundColor
+        w.navigationBarColor = if (fill) android.graphics.Color.TRANSPARENT else v.backgroundColor
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) w.isNavigationBarContrastEnforced = false
         val light = v.isLightTheme
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
@@ -785,6 +791,7 @@ class MonsoonIme : InputMethodService(), KeyboardView.Listener {
             return
         }
         resyncTracker()
+        refreshAutoCaps() // the app changed the text (cleared the field, moved the cursor): a capital may be due now
         requestPrediction()
     }
 
@@ -838,13 +845,31 @@ class MonsoonIme : InputMethodService(), KeyboardView.Listener {
                 return
             }
         }
+        // The cursor in the MIDDLE of a word (ding|o): the whole word is replaced, not only the part before the cursor; a space after the word is replaced by ours, and no space
+        // is added in front of a comma or full stop.
+        var tail = 0
+        var eatSpace = false
+        var glue = false
+        if (typed.isNotEmpty()) {
+            val after = ic.getTextAfterCursor(MID_WORD_PEEK, 0)?.toString() ?: ""
+            while (tail < after.length && (after[tail].isLetterOrDigit() || after[tail] == '\'')) tail++
+            if (tail > 0) {
+                val next = after.getOrNull(tail)
+                eatSpace = next == ' '
+                glue = next != null && next in ",.;:!?)]}\""
+            }
+        }
         ic.beginBatchEdit()
-        if (typed.isNotEmpty()) ic.deleteSurroundingText(typed.length, 0)
-        ic.commitText("$word ", 1)
+        if (typed.isNotEmpty()) ic.deleteSurroundingText(typed.length, tail + if (eatSpace) 1 else 0)
+        ic.commitText(if (glue) word else "$word ", 1)
         ic.endBatchEdit()
         lastEditAt = SystemClock.uptimeMillis()
-        tracker.dropWord()
-        tracker.appendAll("$word ") // the word is finished: it is the new context
+        if (tail > 0) {
+            resyncTracker() // there is text after the cursor: what is before it is read again
+        } else {
+            tracker.dropWord()
+            tracker.appendAll("$word ") // the word is finished: it is the new context
+        }
         triggerRun.clear()
         refreshAutoCaps()
         requestPrediction()
@@ -988,14 +1013,14 @@ class MonsoonIme : InputMethodService(), KeyboardView.Listener {
     }
 
     /**
-     * The notch option (L10 step 2c, D103): with it on, the keyboard window is allowed to reach under the camera cutout (landscape), otherwise it keeps the system's
+     * The notch option (L10 step 2c, D112): with it on, the keyboard window is allowed to reach under the camera cutout (landscape), otherwise it keeps the system's
      * default (the window stays clear of the cutout and that strip stays black). Whether a phone lets an input method window do this is up to the phone.
      */
     private fun applyCutoutMode() {
         if (android.os.Build.VERSION.SDK_INT < 28) return
         val w = window?.window ?: return
         val want = when {
-            !cutoutOn -> android.view.WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_DEFAULT
+            !edgesOn -> android.view.WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_DEFAULT
             android.os.Build.VERSION.SDK_INT >= 30 -> android.view.WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
             else -> android.view.WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
         }
@@ -1176,11 +1201,19 @@ class MonsoonIme : InputMethodService(), KeyboardView.Listener {
                 }
             }
         }
+        val overSelection = hasSelection // typing over selected text (select all, then type) replaces it
         ic.commitText(text, 1)
         if (predicting) {
             lastEditAt = SystemClock.uptimeMillis()
-            tracker.appendAll(text)
-            triggerRun.append(text)
+            if (overSelection) {
+                // what is before the cursor is no longer what was tracked (the words, the shortcut run and the calculator's line): read it again
+                hasSelection = false
+                resyncTracker()
+                refreshAutoCaps()
+            } else {
+                tracker.appendAll(text)
+                triggerRun.append(text)
+            }
             requestPrediction()
         }
         // getCursorCapsMode is a blocking call into the app: only ask when the text could start a new sentence/word.
@@ -1239,6 +1272,11 @@ class MonsoonIme : InputMethodService(), KeyboardView.Listener {
             val runKnown = triggerRun.backspace()
             if (selected || tracker.needsResync || !runKnown) resyncTracker() // more than one character went, or the cursor is in an earlier word now
             requestPrediction()
+            // the delete may have brought the cursor to the start of a sentence (a whole line erased): the next letter is a capital then. Only asked at a word boundary:
+            // getCursorCapsMode is a blocking call into the app
+            if (selected || !runKnown || tracker.typed.isEmpty()) refreshAutoCaps()
+        } else if (selected) {
+            refreshAutoCaps()
         }
     }
 
@@ -2184,6 +2222,7 @@ class MonsoonIme : InputMethodService(), KeyboardView.Listener {
     }
 
     private companion object {
+        const val MID_WORD_PEEK = 24 // characters after the cursor looked at when a suggestion is tapped in the middle of a word
         const val DARI = "।"
         const val RESYNC_CHARS = 80
         const val EMOJI_PRELOAD_MS = 3000L

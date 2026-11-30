@@ -544,8 +544,17 @@ class ClipboardPanelView(
 
     // ---------------------------------------------------------------- drawing
 
+    /** The picture behind the panel: like the keys while browsing, the "small window" look (its own blur and placement) while typing into the search bar (D112). */
+    private fun paintBg(c: Canvas) {
+        if (searching) pal.paintPanelBackground(this, c) else pal.paintBackground(this, c)
+    }
+
+    private fun eraseBg(c: Canvas, l: Float, t: Float, r: Float, b: Float) {
+        if (searching) pal.erasePanel(this, c, l, t, r, b, fillPaint) else pal.erase(this, c, l, t, r, b, fillPaint)
+    }
+
     override fun onDraw(canvas: Canvas) {
-        pal.paintPanelBackground(this, canvas)
+        paintBg(canvas)
         if (searching) {
             drawResultsRow(canvas)
             drawQueryBar(canvas, resRowH)
@@ -687,7 +696,7 @@ class ClipboardPanelView(
 
     private fun drawToolbar(c: Canvas) {
         val w = width.toFloat()
-        pal.erasePanel(this, c, 0f, 0f, w, barH, fillPaint)
+        eraseBg(c, 0f, 0f, w, barH)
         val cy = barH / 2f
         val icon = dp(22f)
         if (model.selecting) {
@@ -748,7 +757,7 @@ class ClipboardPanelView(
     private fun drawChips(c: Canvas) {
         val w = width.toFloat()
         val n = model.chips.size
-        pal.erasePanel(this, c, 0f, barH, w, listTop, fillPaint)
+        eraseBg(c, 0f, barH, w, listTop)
         val cy = barH + chipH / 2f
         val h = chipH - dp(10f)
         c.save()
@@ -772,7 +781,7 @@ class ClipboardPanelView(
         val w = width.toFloat()
         val h = height.toFloat()
         val y0 = h - botH
-        pal.erasePanel(this, c, 0f, y0, w, h, fillPaint)
+        eraseBg(c, 0f, y0, w, h)
         val cy = y0 + botH / 2f
         if (bottomKey == B_ABC) {
             fillPaint.color = pal.specialPressed
@@ -826,7 +835,7 @@ class ClipboardPanelView(
     /** The query bar: browsing is the toolbar's pill; this is the typing one below the results row. */
     private fun drawQueryBar(c: Canvas, y0: Float) {
         val w = width.toFloat()
-        pal.erasePanel(this, c, 0f, y0, w, y0 + barH, fillPaint)
+        eraseBg(c, 0f, y0, w, y0 + barH)
         val left = dp(10f)
         val right = w - dp(10f)
         rect.set(left, y0 + dp(5f), right, y0 + barH - dp(5f))

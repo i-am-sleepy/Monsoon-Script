@@ -28,6 +28,7 @@ class SettingsPageActivity : ThemedActivity() {
             SUGGESTIONS -> suggestions(ui)
             APPEARANCE -> appearance(ui)
             ABOUT -> about(ui)
+            CALC_HELP -> calcHelp(ui)
             else -> typing(ui)
         }
         // the floating "Try it" bubble (L12 R3, D83/D85) on every page
@@ -102,6 +103,7 @@ class SettingsPageActivity : ThemedActivity() {
             page.content.add(header(getString(R.string.settings_calc_header)))
             page.content.add(switchRow(getString(R.string.settings_calc), getString(R.string.settings_calc_summary), Prefs.CALC, true))
             page.content.add(choiceRow(getString(R.string.settings_calc_angle), Prefs.CALC_ANGLE, listOf(getString(R.string.settings_calc_degrees), getString(R.string.settings_calc_radians)), 0))
+            page.content.add(navRow(getString(R.string.settings_calc_help), getString(R.string.settings_calc_help_summary), Icons.Kind.SPARKLE) { startActivity(intent(this@SettingsPageActivity, CALC_HELP)) })
             page.content.add(note(getString(R.string.settings_calc_note)))
             page.content.add(header(getString(R.string.settings_correct_header)))
             page.content.add(switchRow(getString(R.string.settings_autocorrect), getString(R.string.settings_autocorrect_summary), Prefs.AUTOCORRECT, false))
@@ -127,7 +129,61 @@ class SettingsPageActivity : ThemedActivity() {
             page.content.add(sliderRow(getString(R.string.settings_key_gap), Prefs.KEY_GAP, Prefs.GAP_MIN, Prefs.GAP_MAX, Prefs.GAP_DEFAULT) { getString(R.string.settings_dp, it) })
             page.content.add(sliderRow(getString(R.string.settings_key_text), Prefs.KEY_TEXT_SIZE, Prefs.TEXT_SIZE_MIN, Prefs.TEXT_SIZE_MAX, Prefs.TEXT_SIZE_DEFAULT, percent))
             page.content.add(sliderRow(getString(R.string.settings_strip_text), Prefs.STRIP_TEXT_SIZE, Prefs.TEXT_SIZE_MIN, Prefs.TEXT_SIZE_MAX, Prefs.TEXT_SIZE_DEFAULT, percent))
-            page.content.add(switchRow(getString(R.string.settings_cutout), getString(R.string.settings_cutout_summary), Prefs.CUTOUT, false))
+            page.content.add(switchRow(getString(R.string.settings_cutout), getString(R.string.settings_cutout_summary), Prefs.EDGES, true))
+        }
+        return page
+    }
+
+    private fun calcHelp(ui: SettingsUi): SettingsUi.Page {
+        val page = ui.page(getString(R.string.calc_help_title)) { finish() }
+        with(ui) {
+            page.content.add(note(getString(R.string.calc_help_intro)))
+            page.content.add(header(getString(R.string.calc_h_basics)))
+            page.content.add(infoRow(getString(R.string.calc_e_basic), getString(R.string.calc_d_basic)))
+            page.content.add(infoRow(getString(R.string.calc_e_brackets), getString(R.string.calc_d_brackets)))
+            page.content.add(infoRow(getString(R.string.calc_e_powers), getString(R.string.calc_d_powers)))
+            page.content.add(infoRow(getString(R.string.calc_e_mod), getString(R.string.calc_d_mod)))
+            page.content.add(infoRow(getString(R.string.calc_e_numbers), getString(R.string.calc_d_numbers)))
+            page.content.add(header(getString(R.string.calc_h_percent)))
+            page.content.add(infoRow(getString(R.string.calc_e_pct_of), getString(R.string.calc_d_pct_of)))
+            page.content.add(infoRow(getString(R.string.calc_e_pct_add), getString(R.string.calc_d_pct_add)))
+            page.content.add(infoRow(getString(R.string.calc_e_pct_mul), getString(R.string.calc_d_pct_mul)))
+            page.content.add(header(getString(R.string.calc_h_roots)))
+            page.content.add(infoRow(getString(R.string.calc_e_sqrt), getString(R.string.calc_d_sqrt)))
+            page.content.add(infoRow(getString(R.string.calc_e_round), getString(R.string.calc_d_round)))
+            page.content.add(infoRow(getString(R.string.calc_e_abs), getString(R.string.calc_d_abs)))
+            page.content.add(infoRow(getString(R.string.calc_e_fact), getString(R.string.calc_d_fact)))
+            page.content.add(header(getString(R.string.calc_h_logs)))
+            page.content.add(infoRow(getString(R.string.calc_e_logs), getString(R.string.calc_d_logs)))
+            page.content.add(header(getString(R.string.calc_h_trig)))
+            page.content.add(infoRow(getString(R.string.calc_e_trig), getString(R.string.calc_d_trig)))
+            page.content.add(infoRow(getString(R.string.calc_e_invtrig), getString(R.string.calc_d_invtrig)))
+            page.content.add(infoRow(getString(R.string.calc_e_hyper), getString(R.string.calc_d_hyper)))
+            page.content.add(infoRow(getString(R.string.calc_e_angles), getString(R.string.calc_d_angles)))
+            page.content.add(header(getString(R.string.calc_h_const)))
+            page.content.add(infoRow(getString(R.string.calc_e_const), getString(R.string.calc_d_const)))
+            page.content.add(header(getString(R.string.calc_h_stats)))
+            page.content.add(infoRow(getString(R.string.calc_e_stats), getString(R.string.calc_d_stats)))
+            page.content.add(infoRow(getString(R.string.calc_e_gcd), getString(R.string.calc_d_gcd)))
+            page.content.add(infoRow(getString(R.string.calc_e_comb), getString(R.string.calc_d_comb)))
+            page.content.add(header(getString(R.string.calc_h_bases)))
+            page.content.add(infoRow(getString(R.string.calc_e_base_in), getString(R.string.calc_d_base_in)))
+            page.content.add(infoRow(getString(R.string.calc_e_base_out), getString(R.string.calc_d_base_out)))
+            page.content.add(header(getString(R.string.calc_h_units)))
+            page.content.add(infoRow(getString(R.string.calc_e_units), getString(R.string.calc_d_units)))
+            page.content.add(infoRow(getString(R.string.calc_e_units_len), getString(R.string.calc_d_units_len)))
+            page.content.add(infoRow(getString(R.string.calc_e_units_mass), getString(R.string.calc_d_units_mass)))
+            page.content.add(infoRow(getString(R.string.calc_e_units_time), getString(R.string.calc_d_units_time)))
+            page.content.add(infoRow(getString(R.string.calc_e_units_speed), getString(R.string.calc_d_units_speed)))
+            page.content.add(infoRow(getString(R.string.calc_e_units_other), getString(R.string.calc_d_units_other)))
+            page.content.add(infoRow(getString(R.string.calc_e_units_note), getString(R.string.calc_d_units_note)))
+            page.content.add(header(getString(R.string.calc_h_bangla)))
+            page.content.add(infoRow(getString(R.string.calc_e_bangla), getString(R.string.calc_d_bangla)))
+            page.content.add(header(getString(R.string.calc_h_tips)))
+            page.content.add(infoRow(getString(R.string.calc_e_tip_dates), getString(R.string.calc_d_tip_dates)))
+            page.content.add(infoRow(getString(R.string.calc_e_tip_none), getString(R.string.calc_d_tip_none)))
+            page.content.add(infoRow(getString(R.string.calc_e_tip_digits), getString(R.string.calc_d_tip_digits)))
+            page.content.add(infoRow(getString(R.string.calc_e_tip_off), getString(R.string.calc_d_tip_off)))
         }
         return page
     }
@@ -168,6 +224,7 @@ class SettingsPageActivity : ThemedActivity() {
         const val SUGGESTIONS = "suggestions"
         const val APPEARANCE = "appearance"
         const val ABOUT = "about"
+        const val CALC_HELP = "calc_help"
 
         /** [focus] = the title of a row to scroll to and flash (from the search box). */
         fun intent(context: Context, page: String, focus: String? = null): Intent =

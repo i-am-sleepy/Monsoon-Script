@@ -250,7 +250,6 @@ class CalcEngineTest {
     @Test
     fun anUnfinishedOrBrokenCalculationShowsNothing() {
         none("16+")
-        none("16+8 ")
         none("5+3)")
         none("5/0")
         none("5 / 0")
@@ -268,6 +267,25 @@ class CalcEngineTest {
         assertEquals("8", o.value)
         assertEquals(1, o.start)
         assertEquals("5+3", o.typed)
+    }
+
+    @Test
+    fun oneSpaceAfterTheCalculationKeepsTheAnswer() {
+        same("24", "16+8 ")
+        same("5 km in miles".let { "3.10685596119 mi" }, "5 km in miles ")
+        none("16+8  ")
+        none("hello 5 ")
+        val o = CalcEngine.offer("16+8 ")!!
+        assertEquals("16+8 ", o.typed)
+        assertTrue(o.trailingSpace)
+        assertEquals("= 24", o.appendText) // goes after the space that is already there
+        assertEquals("24 ", o.replaceText) // the space comes back after the answer
+        val e = CalcEngine.offer("16+8= ")!!
+        assertEquals("24", e.appendText)
+        assertEquals("24 ", e.replaceText)
+        val n = CalcEngine.offer("16+8")!!
+        assertFalse(n.trailingSpace)
+        assertEquals("24", n.replaceText)
     }
 
     @Test

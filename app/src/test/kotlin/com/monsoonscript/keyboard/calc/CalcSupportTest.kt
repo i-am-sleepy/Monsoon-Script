@@ -116,12 +116,13 @@ class CalcSupportTest {
     }
 
     @Test
-    fun aSpaceEndsTheOfferAndTheNextWordIsPlainText() {
+    fun aSpaceKeepsTheOfferButTheNextWordEndsIt() {
         val run = CalcRun()
         val seen = ArrayList<String?>()
         typed(run, "5+3 and", seen)
         assertEquals("8", seen[2])
-        assertNull(seen[3]) // the space
+        assertEquals("8", seen[3]) // the space: the answer is still on offer
+        assertNull(seen[4]) // the first letter of the next word
         assertNull(seen.last())
     }
 

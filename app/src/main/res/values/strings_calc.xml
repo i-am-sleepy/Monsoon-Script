@@ -1,0 +1,89 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The calculator guide page (L13, D99). formatted="false": the texts contain % signs. -->
+    <string name="calc_help_title">Calculator guide</string>
+    <string name="settings_calc_help">Calculator guide</string>
+    <string name="settings_calc_help_summary">Everything the calculator understands, with examples</string>
+    <string name="calc_help_intro" formatted="false">Type a calculation anywhere and the answer shows on the suggestion bar. Tap \"= 24\" to add the answer after what you typed, or \"→ 24\" to replace what you typed with it. It works offline and one space after the calculation is fine.</string>
+    <string name="calc_h_basics" formatted="false">Basics</string>
+    <string name="calc_e_basic" formatted="false">16+8   16-8   16*8   16/8</string>
+    <string name="calc_d_basic" formatted="false">Add, subtract, multiply, divide. The signs × and ÷ work too, and so does 3x4 (12).</string>
+    <string name="calc_e_brackets" formatted="false">(2+3)*4   2(3+4)   (1+2)(3+4)</string>
+    <string name="calc_d_brackets" formatted="false">Brackets (20, 14, 21). A number or bracket next to a bracket multiplies without a sign.</string>
+    <string name="calc_e_powers" formatted="false">2^10   2**3   5²   2³</string>
+    <string name="calc_d_powers" formatted="false">Powers (1024, 8, 25, 8). 2^3^2 means 2^(3^2) = 512.</string>
+    <string name="calc_e_mod" formatted="false">10 mod 3   17 % 5   mod(17,5)</string>
+    <string name="calc_d_mod" formatted="false">The remainder (1, 2, 2). -7 mod 3 is 2.</string>
+    <string name="calc_e_numbers" formatted="false">1e3   2.5e-3   1,000+5   .5+.25</string>
+    <string name="calc_d_numbers" formatted="false">Numbers can be written with e for powers of ten, with commas for thousands, or without the zero before the point.</string>
+    <string name="calc_h_percent" formatted="false">Percentages</string>
+    <string name="calc_e_pct_of" formatted="false">20% of 150   15% of 200</string>
+    <string name="calc_d_pct_of" formatted="false">A part of a number (30, 30).</string>
+    <string name="calc_e_pct_add" formatted="false">150+10%   150-10%   200 - 10%</string>
+    <string name="calc_d_pct_add" formatted="false">A percentage after + or - is taken of the first number (165, 135, 180).</string>
+    <string name="calc_e_pct_mul" formatted="false">150*10%   50%=</string>
+    <string name="calc_d_pct_mul" formatted="false">10% alone means 0.1 (150*10% = 15). A lone percentage needs an = to show: 50%= gives 0.5.</string>
+    <string name="calc_h_roots" formatted="false">Roots and other functions</string>
+    <string name="calc_e_sqrt" formatted="false">sqrt(16)   √16   cbrt(27)   root(27,3)</string>
+    <string name="calc_d_sqrt" formatted="false">Square root, cube root, any root (4, 4, 3, 3).</string>
+    <string name="calc_e_round" formatted="false">round(3.14159,2)   floor(2.7)   ceil(2.1)   trunc(-2.7)   fract(2.75)</string>
+    <string name="calc_d_round" formatted="false">Rounding to digits, down, up, towards zero, and the part after the point.</string>
+    <string name="calc_e_abs" formatted="false">abs(-5)   sign(-3)   sq(5)   cube(3)   pow(2,10)   hypot(3,4)</string>
+    <string name="calc_d_abs" formatted="false">Absolute value, sign, square, cube, power, and the long side of a right triangle (5, -1, 25, 27, 1024, 5).</string>
+    <string name="calc_e_fact" formatted="false">5!=   10!=   3+5!   fact(5)</string>
+    <string name="calc_d_fact" formatted="false">Factorial (120, 3628800, 123, 120). On its own it needs an = (or a sum), so words like \"see you at 5!\" are left alone.</string>
+    <string name="calc_h_logs" formatted="false">Logarithms and exponents</string>
+    <string name="calc_e_logs" formatted="false">log(100)   ln(e)   log2(8)   log(8,2)   exp(1)</string>
+    <string name="calc_d_logs" formatted="false">Log base 10, natural log, log base 2, log with any base, and e to a power (2, 1, 3, 3, 2.71828182846).</string>
+    <string name="calc_h_trig" formatted="false">Trigonometry</string>
+    <string name="calc_e_trig" formatted="false">sin(30)   cos 60   tan(45)   sin(30°)</string>
+    <string name="calc_d_trig" formatted="false">Degrees are the default (0.5, 0.5, 1, 0.5). sin(90) is exactly 1 and cos(90) exactly 0. Radians can be chosen in Settings, Suggestions, Calculator.</string>
+    <string name="calc_e_invtrig" formatted="false">asin(1)   acos(0.5)   atan(1)   atan2(1,1)</string>
+    <string name="calc_d_invtrig" formatted="false">The angle for a value (90, 60, 45, 45).</string>
+    <string name="calc_e_hyper" formatted="false">sinh   cosh   tanh   asinh   acosh   atanh   sec   csc   cot</string>
+    <string name="calc_d_hyper" formatted="false">Hyperbolic functions and the reciprocals of sin, cos and tan.</string>
+    <string name="calc_e_angles" formatted="false">deg(pi)   rad(180)</string>
+    <string name="calc_d_angles" formatted="false">Radians to degrees (180) and degrees to radians (3.14159265359).</string>
+    <string name="calc_h_const" formatted="false">Constants</string>
+    <string name="calc_e_const" formatted="false">pi   π   e   tau   phi</string>
+    <string name="calc_d_const" formatted="false">3.14159265359, 3.14159265359, 2.71828182846, 6.28318530718 (2π), 1.61803398875 (golden ratio). 2pi and pi*2 both work; pi alone needs an = (pi=).</string>
+    <string name="calc_h_stats" formatted="false">Lists and number theory</string>
+    <string name="calc_e_stats" formatted="false">max(3,9,2)   min(3,9,2)   sum(1,2,3)   avg(2,4,6)</string>
+    <string name="calc_d_stats" formatted="false">The biggest, smallest, total and average (9, 2, 6, 4).</string>
+    <string name="calc_e_gcd" formatted="false">gcd(12,18)   lcm(4,6)</string>
+    <string name="calc_d_gcd" formatted="false">Greatest common divisor and least common multiple (6, 12).</string>
+    <string name="calc_e_comb" formatted="false">ncr(5,2)   npr(5,2)</string>
+    <string name="calc_d_comb" formatted="false">Combinations (10) and arrangements (20).</string>
+    <string name="calc_h_bases" formatted="false">Number bases</string>
+    <string name="calc_e_base_in" formatted="false">0xFF   0b101   0o17</string>
+    <string name="calc_d_base_in" formatted="false">Numbers in hex, binary and octal can be used in a sum: 0xFF+1 gives 256.</string>
+    <string name="calc_e_base_out" formatted="false">255 to hex   255 in binary   8 to oct   0xFF to dec</string>
+    <string name="calc_d_base_out" formatted="false">Writes a whole number in another base (FF, 11111111, 10, 255).</string>
+    <string name="calc_h_units" formatted="false">Unit conversion</string>
+    <string name="calc_e_units" formatted="false">5 km in miles   98.6 f to c   60 mph in km/h</string>
+    <string name="calc_d_units" formatted="false">Say the number, its unit, to or in, and the unit you want (3.10685596119 mi, 37 °C, 96.56064 km/h).</string>
+    <string name="calc_e_units_len" formatted="false">Length and area</string>
+    <string name="calc_d_units_len" formatted="false">mm  cm  m  km  in  ft  yd  mi  nmi    m2  km2  cm2  ft2  sqft  yd2  mi2  acre  ha</string>
+    <string name="calc_e_units_mass" formatted="false">Weight and volume</string>
+    <string name="calc_d_units_mass" formatted="false">mg  g  kg  t  lb  oz  st    ml  cl  dl  l  gal  qt  pt  cup  tbsp  tsp  floz  m3</string>
+    <string name="calc_e_units_time" formatted="false">Time and temperature</string>
+    <string name="calc_d_units_time" formatted="false">ms  s  min  h  day  week  month  year    c  f  k (also °c, °f)</string>
+    <string name="calc_e_units_speed" formatted="false">Speed and data</string>
+    <string name="calc_d_units_speed" formatted="false">m/s  km/h  mph  kn  ft/s    bit  byte  kb  mb  gb  tb  kib  mib  gib  tib</string>
+    <string name="calc_e_units_other" formatted="false">Angle, energy, power, pressure</string>
+    <string name="calc_d_units_other" formatted="false">deg  rad  grad  turn    j  kj  cal  kcal  wh  kwh  btu    w  kw  hp    pa  kpa  bar  mbar  atm  psi  mmhg</string>
+    <string name="calc_e_units_note" formatted="false">No money</string>
+    <string name="calc_d_units_note" formatted="false">Currencies are not included: they need the internet and the calculator works offline.</string>
+    <string name="calc_h_bangla" formatted="false">Bangla digits</string>
+    <string name="calc_e_bangla" formatted="false">১৬+৮   ১০ km in miles</string>
+    <string name="calc_d_bangla" formatted="false">Bangla digits are understood and the answer is written in Bangla digits too.</string>
+    <string name="calc_h_tips" formatted="false">Good to know</string>
+    <string name="calc_e_tip_dates" formatted="false">12/5   5-10   2020-2024   01711-222333</string>
+    <string name="calc_d_tip_dates" formatted="false">These look like dates, ranges or phone numbers and are left alone. Add an = (5-10=), put spaces around the sign (5 - 10) or use ÷ to calculate them. 16/8 looks like a date too: type 16 / 8, 16÷8 or 16/8=.</string>
+    <string name="calc_e_tip_none" formatted="false">1/0   sqrt(-1)   ln(0)   tan(90)</string>
+    <string name="calc_d_tip_none" formatted="false">Nothing is shown when there is no answer.</string>
+    <string name="calc_e_tip_digits" formatted="false">1/3   2^64   10^-7</string>
+    <string name="calc_d_tip_digits" formatted="false">Answers have up to 12 digits (0.333333333333). Very big or small ones are written with e (1.84467440737e19, 1e-7).</string>
+    <string name="calc_e_tip_off" formatted="false">Settings, Suggestions, Calculator</string>
+    <string name="calc_d_tip_off" formatted="false">Switch the calculator off or choose degrees or radians here.</string>
+</resources>

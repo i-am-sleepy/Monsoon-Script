@@ -38,6 +38,7 @@ internal object SettingsIndex {
         suggestions(R.string.settings_autocorrect, R.string.settings_autocorrect_summary),
         suggestions(R.string.settings_calc, R.string.settings_calc_summary),
         suggestions(R.string.settings_calc_angle),
+        Entry(R.string.settings_calc_help, R.string.settings_calc_help_summary, SettingsPageActivity.CALC_HELP, Icons.Kind.SPARKLE),
         suggestions(R.string.settings_learn, R.string.settings_learn_summary),
         suggestions(R.string.settings_clear, R.string.settings_clear_summary),
         Entry(R.string.themes_title, R.string.themes_row_summary, THEMES, Icons.Kind.DROP),
@@ -64,6 +65,7 @@ internal object SettingsIndex {
         VOICE -> R.string.voice_settings_title
         VAULT -> R.string.vault_title
         THEMES -> R.string.themes_title
+        SettingsPageActivity.CALC_HELP -> R.string.settings_calc_help
         else -> R.string.settings_about
     }
 }
