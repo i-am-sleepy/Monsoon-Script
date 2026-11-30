@@ -645,7 +645,7 @@ class VaultSession(
         return Checked(items, summaries)
     }
 
-    // ------------------------------------------------------------------------------------------------------------------------ passkeys (E1.30, D112)
+    // ------------------------------------------------------------------------------------------------------------------------ passkeys (E1.30, D113)
 
     /**
      * The passkeys stored for [rpId] (the site), narrowed to [credentialIds] when that list is not empty. They are the KeePassXC / KeePassDX "KPEX_PASSKEY_*"

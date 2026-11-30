@@ -260,7 +260,7 @@ data class OtpCode(
     val kind: Int,
 ) : Parcelable
 
-/** One passkey the vault holds for a site (E1.30, D112): enough to show it in Android's list. The private key never leaves the vault process. */
+/** One passkey the vault holds for a site (E1.30, D113): enough to show it in Android's list. The private key never leaves the vault process. */
 @Parcelize
 data class PasskeyItem(val entryId: String, val title: String, val username: String, val credentialId: String) : Parcelable
 

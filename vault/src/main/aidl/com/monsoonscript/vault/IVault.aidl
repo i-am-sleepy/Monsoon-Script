@@ -95,7 +95,7 @@ interface IVault {
     CleanResult cleanDuplicates();
 
     /**
-     * Passkeys (E1.30, D112). The vault finds them, makes them and signs with them; the private key never leaves this process.
+     * Passkeys (E1.30, D113). The vault finds them, makes them and signs with them; the private key never leaves this process.
      * [passkeysFor]: the passkeys for a site (relying party id), narrowed to [credentialIds] (base64url) when that list is not empty.
      */
     List<PasskeyItem> passkeysFor(String rpId, in List<String> credentialIds);

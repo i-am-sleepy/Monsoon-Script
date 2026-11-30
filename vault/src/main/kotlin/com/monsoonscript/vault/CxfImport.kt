@@ -9,7 +9,7 @@ import java.net.URLEncoder
  *
  * Read: items of every account with a `basic-auth` credential (user name + password), `generated-password`, `totp` (becomes an `otpauth://` link) and `note`
  * (added to the notes). The item's `scope` gives the first address (more are added to the notes) and the Android apps it belongs to. `passkey` credentials
- * (E1.30.3, D112) are checked (site, credential id, user handle and a private key that can be read) and given as [CsvImport.PasskeyLogin]; the vault stores
+ * (E1.30.3, D113) are checked (site, credential id, user handle and a private key that can be read) and given as [CsvImport.PasskeyLogin]; the vault stores
  * them as KeePassXC / KeePassDX passkey entries. Items that are only notes, cards, addresses, keys, Wi-Fi and so on are counted as "not logins".
  * Collections (folders of the other app) are not kept, as with CSV: the owner names the folder.
  */

@@ -25,7 +25,7 @@ object CsvImport {
     )
 
     /**
-     * One passkey handed over by the credential transfer (E1.30.3, D112), already checked: [credentialId] and [userHandle] are base64url as stored in the
+     * One passkey handed over by the credential transfer (E1.30.3, D113), already checked: [credentialId] and [userHandle] are base64url as stored in the
      * KeePassXC / KeePassDX fields, [privateKeyPem] is the PKCS#8 PEM of a key that was read successfully. [rpId] is the site (lower case), [username] what the
      * site calls the account, [apps]: Android packages of the item. [notes]: the item's notes.
      */

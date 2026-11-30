@@ -49,7 +49,7 @@ cd "$ROOT/app/src/main/kotlin"
 set +e
 java -cp "$CP" org.jetbrains.kotlin.cli.jvm.K2JVMCompiler -no-stdlib -no-reflect -jvm-target 17 \
   -cp "$(j 'kotlin-stdlib-[0-9]*.jar'):$JAR" -d "$WORK/out" $(find . -name '*.kt') "$WORK/R.kt" \
-  "$VAULT/VaultModel.kt" "$VAULT/VaultClient.kt" "$VAULT/CxfImport.kt" "$VAULT/CsvImport.kt" "$VAULT/MiniJson.kt" "$VAULT/SiteMatch.kt" "$VAULT/Passkeys.kt" "$WORK/stubs/parcelize.kt" "$WORK/stubs/VaultServiceStub.kt" "$WORK/stubs/IVault.java" $(find "$ROOT/tools/stubs" -name '*.java' -o -name '*.kt') > "$WORK/all.log" 2>&1
+  "$VAULT/VaultModel.kt" "$VAULT/VaultClient.kt" "$VAULT/CxfImport.kt" "$VAULT/CsvImport.kt" "$VAULT/MiniJson.kt" "$VAULT/SiteMatch.kt" "$VAULT/Passkeys.kt" "$VAULT/WebAuthnRequests.kt" "$WORK/stubs/parcelize.kt" "$WORK/stubs/VaultServiceStub.kt" "$WORK/stubs/IVault.java" $(find "$ROOT/tools/stubs" -name '*.java' -o -name '*.kt') > "$WORK/all.log" 2>&1
 python3 -I - "$WORK/all.log" <<'PY'
 import re, sys
 noise = ('describeContents', 'writeToParcel', 'is not abstract and does not implement')

@@ -9,7 +9,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** The passkey (WebAuthn authenticator) maths (E1.30, D112). Pure Kotlin on the Java crypto classes, so these also run on a plain JVM. */
+/** The passkey (WebAuthn authenticator) maths (E1.30, D113). Pure Kotlin on the Java crypto classes, so these also run on a plain JVM. */
 class PasskeysTest {
     private fun hex(b: ByteArray?) = b?.joinToString("") { "%02x".format(it) }
 

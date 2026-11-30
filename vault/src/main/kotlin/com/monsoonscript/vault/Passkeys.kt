@@ -14,7 +14,7 @@ import java.security.spec.PKCS8EncodedKeySpec
 import java.util.Base64
 
 /**
- * E1.30 (D112): the WebAuthn / FIDO2 "authenticator" maths for passkeys, in pure Kotlin so it can be tested on a plain JVM against the Java crypto classes.
+ * E1.30 (D113): the WebAuthn / FIDO2 "authenticator" maths for passkeys, in pure Kotlin so it can be tested on a plain JVM against the Java crypto classes.
  * It runs only inside the vault process (it holds the private key). Keys are ES256 (ECDSA P-256), the algorithm every site accepts; keys of an imported
  * entry may also be RSA. Stored the way KeePassXC and KeePassDX store them (PKCS#8 PEM, credential id and user handle as base64url), so the entries open
  * there too. No attestation is given ("none"), the credential id is 16 random bytes and there is no signature counter (0), like KeePassXC.
@@ -159,7 +159,17 @@ object Passkeys {
 
     private fun q(s: String) = "\"" + s.replace("\\", "\\\\").replace("\"", "\\\"") + "\""
 
-    private fun clientPart(clientDataJson: ByteArray?) = if (clientDataJson == null) "" else "\"clientDataJSON\":${q(b64(clientDataJson))},"
+    /**
+     * Given as the client data when a trusted browser brings its own (Android then hands the passkey service only the HASH of it): the answer carries this text
+     * in place of the client data and the browser swaps in the real one. It is not valid JSON, so it can never be mistaken for real client data.
+     */
+    val PRIVILEGED_CLIENT_DATA: ByteArray = "<placeholder>".toByteArray(Charsets.UTF_8)
+
+    private fun clientPart(clientDataJson: ByteArray?) = when {
+        clientDataJson == null -> ""
+        clientDataJson.contentEquals(PRIVILEGED_CLIENT_DATA) -> "\"clientDataJSON\":\"<placeholder>\","
+        else -> "\"clientDataJSON\":${q(b64(clientDataJson))},"
+    }
 
     /**
      * The `registrationResponseJson` Credential Manager hands back to the app or the browser for a new passkey. [clientDataJson] is only given for an

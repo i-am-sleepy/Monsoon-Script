@@ -951,7 +951,7 @@ class VaultSessionTest {
         expectError(VaultError.READ_ONLY) { ro.importTransfer(transfer(cxf), "X") }
     }
 
-    // ---------------------------------------------------------------- passkeys (E1.30, D112)
+    // ---------------------------------------------------------------- passkeys (E1.30, D113)
 
     private fun passkeyRequest(user: String = "jane", userId: String = Passkeys.b64(byteArrayOf(1, 2, 3, 4)), exclude: List<String> = emptyList(), client: ByteArray? = "{}".toByteArray()) =
         PasskeyCreate("example.com", "Example", userId, user, "Jane D", client, true, exclude)
