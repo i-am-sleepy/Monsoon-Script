@@ -206,8 +206,12 @@ data class ImportResult(
     val codesDropped: Int,
     val groupId: String?,
     val saved: Boolean,
-    /** Passkeys the transfer held (E1.29); they are not stored yet. */
+    /** Passkeys the transfer held (E1.29). */
     val passkeys: Int = 0,
+    /** Of those, stored as new entries (E1.30.3). */
+    val passkeysAdded: Int = 0,
+    /** Of those, already in the vault (same site and credential id), so left alone. What is left of [passkeys] could not be read or stored. */
+    val passkeysSkipped: Int = 0,
 ) : Parcelable
 
 /** What a group on the vault check screen (E1.28) is. */

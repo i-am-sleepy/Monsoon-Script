@@ -4,7 +4,7 @@
 # Usage (repo root): tools/compile_check.sh      -> prints compiler errors, exit 0 = compiles.
 # Needs: java, python3, git, and a Gradle install whose lib/ has the embedded Kotlin compiler (the sandbox has /opt/gradle/lib; override with GRADLE_LIB=...).
 # The android.jar comes from github.com/Sable/android-platforms (API 35 stubs), fetched once into $TMPDIR/monsoon-compile-check.
-# The vault screens (app/.../vault/) talk to :vault, so its data classes, VaultClient and the pure import readers (CxfImport and what it uses) are compiled along (the AIDL-generated IVault is a stand-in, the Parcelize
+# The vault screens (app/.../vault/) talk to :vault, so its data classes, VaultClient and the pure import readers (CxfImport and what it uses: CsvImport, MiniJson, SiteMatch, Passkeys) are compiled along (the AIDL-generated IVault is a stand-in, the Parcelize
 # compiler plugin is not run, so its "describeContents" complaints are ignored). Libraries from Gradle that the app uses (androidx.autofill, E1.21) are stood in
 # by signature-only Java or Kotlin files in tools/stubs/ (androidx.credentials.providerevents, E1.29, in Kotlin because its call is a suspend function) (compile check only, never part of the build). To check :vault itself use tools/vault_compile_check.sh.
 set -e
@@ -49,7 +49,7 @@ cd "$ROOT/app/src/main/kotlin"
 set +e
 java -cp "$CP" org.jetbrains.kotlin.cli.jvm.K2JVMCompiler -no-stdlib -no-reflect -jvm-target 17 \
   -cp "$(j 'kotlin-stdlib-[0-9]*.jar'):$JAR" -d "$WORK/out" $(find . -name '*.kt') "$WORK/R.kt" \
-  "$VAULT/VaultModel.kt" "$VAULT/VaultClient.kt" "$VAULT/CxfImport.kt" "$VAULT/CsvImport.kt" "$VAULT/MiniJson.kt" "$VAULT/SiteMatch.kt" "$WORK/stubs/parcelize.kt" "$WORK/stubs/VaultServiceStub.kt" "$WORK/stubs/IVault.java" $(find "$ROOT/tools/stubs" -name '*.java' -o -name '*.kt') > "$WORK/all.log" 2>&1
+  "$VAULT/VaultModel.kt" "$VAULT/VaultClient.kt" "$VAULT/CxfImport.kt" "$VAULT/CsvImport.kt" "$VAULT/MiniJson.kt" "$VAULT/SiteMatch.kt" "$VAULT/Passkeys.kt" "$WORK/stubs/parcelize.kt" "$WORK/stubs/VaultServiceStub.kt" "$WORK/stubs/IVault.java" $(find "$ROOT/tools/stubs" -name '*.java' -o -name '*.kt') > "$WORK/all.log" 2>&1
 python3 -I - "$WORK/all.log" <<'PY'
 import re, sys
 noise = ('describeContents', 'writeToParcel', 'is not abstract and does not implement')

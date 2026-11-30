@@ -335,7 +335,7 @@
     <string name="import_plain_warning">A CSV file is NOT encrypted: anyone who finds it can read every password in it. The vault reads it once, copies nothing, and offers to delete it afterwards.</string>
     <string name="import_choose">Choose a CSV file instead</string>
     <string name="import_transfer_header">Direct transfer</string>
-    <string name="import_transfer_intro">The easiest way, and no file is made: Android asks the other app (for example Google Password Manager) to hand over your logins and one-time codes, and you confirm in the window Android shows. Passkeys are not included yet.</string>
+    <string name="import_transfer_intro">The easiest way, and no file is made: Android asks the other app (for example Google Password Manager) to hand over your logins, one-time codes and passkeys, and you confirm in the window Android shows.</string>
     <string name="import_transfer_button">Transfer from another app</string>
     <string name="import_transfer_how">Android will show the apps on this phone that can hand over their logins. Pick the one you want and confirm there (it may ask for your screen lock). Nothing is saved as a file: the vault receives the logins directly and checks each one against what you already have. You can run it again for another account or app: logins that are already in the vault are skipped.</string>
     <string name="import_transfer_start">Start transfer</string>
@@ -344,7 +344,10 @@
     <string name="import_transfer_none">No app on this phone offers to hand over its logins this way (the other app may be too old, or not support transfer yet). Go back and use a CSV file from it instead.</string>
     <string name="import_transfer_failed">The transfer did not work (%1$s). Nothing was imported. Details are in Settings > Voice typing > Problem report; a CSV file always works instead.</string>
     <string name="import_done_transfer">Imported from %1$s</string>
-    <string name="import_passkeys_found">Passkeys found (not imported yet)</string>
+    <string name="import_passkeys_found">Passkeys found</string>
+    <string name="import_passkeys_added">Passkeys added</string>
+    <string name="import_passkeys_skipped">Passkeys already in the vault</string>
+    <string name="import_passkeys_lost">Passkeys that could not be stored</string>
     <string name="import_file">File</string>
     <string name="import_folder_header">Folder</string>
     <string name="import_folder_hint">Folder name</string>

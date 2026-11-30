@@ -131,10 +131,17 @@ internal class VaultImportActivity : VaultBaseActivity() {
             if (r.noPassword > 0) c.add(infoRow(getString(R.string.import_no_password), r.noPassword.toString()))
             if (r.codesDropped > 0) c.add(infoRow(getString(R.string.import_codes_dropped), r.codesDropped.toString()))
             if (r.failed > 0) c.add(infoRow(getString(R.string.import_failed), r.failed.toString()))
-            if (r.passkeys > 0) c.add(infoRow(getString(R.string.import_passkeys_found), r.passkeys.toString()))
-            if (r.added + r.keptBoth > 0) c.add(infoRow(getString(R.string.import_folder_header), folder))
+            if (r.passkeys > 0) {
+                c.add(infoRow(getString(R.string.import_passkeys_found), r.passkeys.toString()))
+                if (r.passkeysAdded > 0) c.add(infoRow(getString(R.string.import_passkeys_added), r.passkeysAdded.toString()))
+                if (r.passkeysSkipped > 0) c.add(infoRow(getString(R.string.import_passkeys_skipped), r.passkeysSkipped.toString()))
+                val lost = r.passkeys - r.passkeysAdded - r.passkeysSkipped
+                if (lost > 0) c.add(infoRow(getString(R.string.import_passkeys_lost), lost.toString()))
+            }
+            val anything = r.added + r.keptBoth + r.passkeysAdded > 0
+            if (anything) c.add(infoRow(getString(R.string.import_folder_header), folder))
             if (r.keptBoth > 0) c.add(note(getString(R.string.import_kept_both_note)))
-            if (r.added + r.keptBoth == 0) c.add(note(getString(R.string.import_nothing_new)))
+            if (!anything) c.add(note(getString(R.string.import_nothing_new)))
             c.add(gap(8))
             when (deleted) {
                 true -> c.add(note(getString(R.string.import_deleted)))

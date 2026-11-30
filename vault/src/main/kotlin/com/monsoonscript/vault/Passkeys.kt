@@ -51,8 +51,11 @@ object Passkeys {
     }
 
     /** PKCS#8 as a PEM text, the way KeePassXC keeps it in KPEX_PASSKEY_PRIVATE_KEY_PEM. */
-    fun pemOf(key: PrivateKey): String =
-        "-----BEGIN PRIVATE KEY-----\n" + Base64.getMimeEncoder(64, "\n".toByteArray()).encodeToString(key.encoded) + "\n-----END PRIVATE KEY-----\n"
+    fun pemOf(key: PrivateKey): String = pemOfPkcs8(key.encoded)
+
+    /** The same PEM text from the DER bytes of a PKCS#8 key (what the credential transfer carries). */
+    fun pemOfPkcs8(der: ByteArray): String =
+        "-----BEGIN PRIVATE KEY-----\n" + Base64.getMimeEncoder(64, "\n".toByteArray()).encodeToString(der) + "\n-----END PRIVATE KEY-----\n"
 
     /** The private key of a stored PEM (EC or RSA), or null when it cannot be read. */
     fun privateKeyOf(pem: CharArray): PrivateKey? {

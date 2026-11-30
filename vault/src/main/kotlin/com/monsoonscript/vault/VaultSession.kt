@@ -684,29 +684,41 @@ class VaultSession(
         val authData = Passkeys.authData(rpId, flags, Passkeys.attestedData(key.credentialId, publicKey))
         val json = Passkeys.registrationJson(key.credentialId, publicKey, authData, request.clientDataJson)
         val userName = request.userName.ifBlank { request.userDisplayName }
-        val draft = EntryDraft(
-            null, idOf(root.nodeId), request.rpName.ifBlank { rpId }, userName, null, "https://$rpId", "",
-            listOf(
-                FieldItem(PasskeyEntryFields.FIELD_USERNAME, userName, false),
-                FieldItem(PasskeyEntryFields.FIELD_PRIVATE_KEY, Passkeys.pemOf(key.keyPair.private), true),
-                FieldItem(PasskeyEntryFields.FIELD_CREDENTIAL_ID, Passkeys.b64(key.credentialId), true),
-                FieldItem(PasskeyEntryFields.FIELD_USER_HANDLE, Passkeys.b64(handle), true),
-                FieldItem(PasskeyEntryFields.FIELD_RELYING_PARTY, rpId, false),
-                FieldItem(PasskeyEntryFields.FIELD_FLAG_BE, "1", false),
-                FieldItem(PasskeyEntryFields.FIELD_FLAG_BS, "1", false),
-            ),
+        val entry = storePasskey(
+            d, root, request.rpName.ifBlank { rpId }, rpId, userName, Passkeys.pemOf(key.keyPair.private), Passkeys.b64(key.credentialId), Passkeys.b64(handle), "", emptyList(),
         )
+        val id = idOf(entry.nodeId)
+        changed(idOf(root.nodeId))
+        return PasskeyCreated(id, json)
+    }
+
+    /**
+     * Adds a passkey entry to [group] (no password; the KeePassXC / KeePassDX "KPEX_PASSKEY_*" fields and the "Passkey" tag, so it opens in those apps too). The
+     * caller saves. The private key [pem], [credentialId] and [userHandle] are written as protected fields, site and user name as plain ones.
+     */
+    private fun storePasskey(
+        d: DatabaseInfo, group: Group, title: String, rpId: String, userName: String, pem: String, credentialId: String, userHandle: String, notes: String,
+        apps: List<String>,
+    ): Entry {
+        val fields = listOf(
+            FieldItem(PasskeyEntryFields.FIELD_USERNAME, userName, false),
+            FieldItem(PasskeyEntryFields.FIELD_PRIVATE_KEY, pem, true),
+            FieldItem(PasskeyEntryFields.FIELD_CREDENTIAL_ID, credentialId, true),
+            FieldItem(PasskeyEntryFields.FIELD_USER_HANDLE, userHandle, true),
+            FieldItem(PasskeyEntryFields.FIELD_RELYING_PARTY, rpId, false),
+            FieldItem(PasskeyEntryFields.FIELD_FLAG_BE, "1", false),
+            FieldItem(PasskeyEntryFields.FIELD_FLAG_BS, "1", false),
+        ) + apps.mapIndexed { n, pkg -> FieldItem(if (n == 0) APP_FIELD else APP_FIELD + n, pkg, false) }
+        val draft = EntryDraft(null, idOf(group.nodeId), title, userName, null, "https://$rpId", notes, fields)
         val entry = d.createEntry() ?: throw VaultException(VaultError.INTERNAL, "The engine could not create an entry")
         fill(entry, draft, keepFrom = null, otp = null)
         val tags = entry.tags
         tags.put(PasskeyEntryFields.PASSKEY_TAG)
         entry.tags = tags
         entry.touch(modified = true, touchParents = true)
-        root.touch(modified = true, touchParents = true)
-        d.addEntryTo(entry, root)
-        val id = idOf(entry.nodeId)
-        changed(idOf(root.nodeId))
-        return PasskeyCreated(id, json)
+        group.touch(modified = true, touchParents = true)
+        d.addEntryTo(entry, group)
+        return entry
     }
 
     /** Signs a sign-in with the passkey of [entryId] and returns the authentication JSON (the private key stays in this process). */
@@ -881,8 +893,24 @@ class VaultSession(
         val bin = binId(d)
         // What the vault holds now, by login: the passwords it has for it (only kept in memory for this call).
         val known = HashMap<String, MutableSet<String>>()
-        walk(root, bin) { e -> known.getOrPut(CsvImport.loginKey(e.title, e.url, e.username)) { HashSet() }.add(String(e.password)) }
+        val knownPasskeys = HashSet<String>() // "site|credential id" of the passkeys the vault holds
+        walk(root, bin) { e ->
+            val passkey = e.getPasskey()
+            if (passkey != null) knownPasskeys.add(passkey.relyingParty.trim().lowercase() + "|" + passkey.credentialId)
+            // A passkey entry without a password holds no password to compare, so it never makes a login of the same site and user "different".
+            if (passkey == null || e.password.isNotEmpty()) known.getOrPut(CsvImport.loginKey(e.title, e.url, e.username)) { HashSet() }.add(String(e.password))
+        }
         var target: Group? = root.getChildGroups().firstOrNull { it.title.equals(clean, ignoreCase = true) && idOf(it.nodeId) != bin }
+        /** The import folder, created when the first entry needs it. */
+        fun importFolder(): Group = target ?: d.createGroup()?.also {
+            it.title = clean
+            it.touch(modified = true, touchParents = true)
+            root.touch(modified = true, touchParents = true)
+            d.addGroupTo(it, root)
+            target = it
+        } ?: throw VaultException(VaultError.INTERNAL, "The engine could not create a folder")
+        var passkeysAdded = 0
+        var passkeysSkipped = 0
         var added = 0
         var keptBoth = 0
         var skipped = 0
@@ -896,13 +924,7 @@ class VaultSession(
                 continue
             }
             try {
-                val group = target ?: d.createGroup()?.also {
-                    it.title = clean
-                    it.touch(modified = true, touchParents = true)
-                    root.touch(modified = true, touchParents = true)
-                    d.addGroupTo(it, root)
-                    target = it
-                } ?: throw VaultException(VaultError.INTERNAL, "The engine could not create a folder")
+                val group = importFolder()
                 val notes = if (stored == null) login.notes else IMPORT_NOTE + (if (login.notes.isEmpty()) "" else "\n\n" + login.notes)
                 val appFields = login.apps.mapIndexed { n, pkg -> FieldItem(if (n == 0) APP_FIELD else APP_FIELD + n, pkg, false) }
                 val draft = EntryDraft(null, idOf(group.nodeId), login.title, login.username, login.password, login.url, notes, appFields, otp = login.otp)
@@ -927,11 +949,28 @@ class VaultSession(
                 failed++
             }
         }
-        val saved = if (added + keptBoth > 0) changed(target?.let { idOf(it.nodeId) }).saved else true
+        for (passkey in parsed.passkeyItems) {
+            val pkKey = passkey.rpId + "|" + passkey.credentialId
+            if (pkKey in knownPasskeys) {
+                passkeysSkipped++
+                continue
+            }
+            try {
+                storePasskey(d, importFolder(), passkey.title, passkey.rpId, passkey.username, passkey.privateKeyPem, passkey.credentialId, passkey.userHandle, passkey.notes, passkey.apps)
+                knownPasskeys.add(pkKey)
+                passkeysAdded++
+            } catch (e: VaultException) {
+                if (e.code == VaultError.LOCKED || e.code == VaultError.READ_ONLY) throw e
+            } catch (e: Exception) {
+                // counted as "not stored" (what is left of the passkeys found)
+            }
+        }
+        val anything = added + keptBoth + passkeysAdded > 0
+        val saved = if (anything) changed(target?.let { idOf(it.nodeId) }).saved else true
         return ImportResult(
             format = parsed.format, added = added, keptBoth = keptBoth, skipped = skipped, notLogins = parsed.notLogins, noPassword = parsed.noPassword,
-            failed = failed, codesDropped = codesDropped, groupId = if (added + keptBoth > 0) target?.let { idOf(it.nodeId) } else null, saved = saved,
-            passkeys = parsed.passkeys,
+            failed = failed, codesDropped = codesDropped, groupId = if (anything) target?.let { idOf(it.nodeId) } else null, saved = saved,
+            passkeys = parsed.passkeys, passkeysAdded = passkeysAdded, passkeysSkipped = passkeysSkipped,
         )
     }
 

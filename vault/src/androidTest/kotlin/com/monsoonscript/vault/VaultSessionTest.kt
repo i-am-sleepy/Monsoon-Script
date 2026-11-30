@@ -907,6 +907,7 @@ class VaultSessionTest {
         assertEquals("Example Manager", r.format)
         assertEquals(2, r.added)
         assertEquals(1, r.passkeys)
+        assertEquals(0, r.passkeysAdded) // this one has no key, so it cannot be stored
         assertEquals(0, r.codesDropped)
         assertTrue(r.saved)
         s.lock()
@@ -1025,6 +1026,48 @@ class VaultSessionTest {
         val ro = session()
         ro.open(store(), pw, null, readOnly = true)
         expectError(VaultError.READ_ONLY) { ro.createPasskey(passkeyRequest()) }
+    }
+
+    @Test
+    fun aTransferStoresPasskeysThatSignAndAreNotStoredTwice() {
+        val s = newVault()
+        val made = Passkeys.generate()
+        val credentialId = Passkeys.b64(made.credentialId)
+        val json = """{"version":{"major":1,"minor":0},"exporterDisplayName":"Example Manager","accounts":[{"items":[
+            {"title":"Passkeys demo","subtitle":"pat","scope":{"urls":["https://pk.example"]},"credentials":[
+              {"type":"passkey","credentialId":"$credentialId","rpId":"pk.example","username":"pat","userDisplayName":"Pat D","userHandle":"${Passkeys.b64(byteArrayOf(5, 6))}","key":"${Passkeys.b64(made.keyPair.private.encoded)}"},
+              {"type":"basic-auth","username":{"value":"pat"},"password":{"value":"pk-pw"}}]}]}]}"""
+        val r = s.importTransfer(transfer(json), "Transferred")
+        assertEquals(1, r.added)
+        assertEquals(1, r.passkeys)
+        assertEquals(1, r.passkeysAdded)
+        assertEquals(0, r.passkeysSkipped)
+        assertTrue(r.saved)
+        s.lock()
+        val again = openVault()
+        val found = again.passkeysFor("pk.example", emptyList()).single()
+        assertEquals(credentialId, found.credentialId)
+        assertEquals("pat", found.username)
+        assertEquals("Passkeys demo", found.title)
+        // the imported key signs, and what comes out verifies with the public key of the key that was handed over
+        val hash = Passkeys.sha256("sign me".toByteArray())
+        val auth = MiniJson.parse(again.signPasskey(found.entryId, hash, null, false)) as Map<*, *>
+        val resp = auth["response"] as Map<*, *>
+        assertEquals(Passkeys.b64(byteArrayOf(5, 6)), resp["userHandle"])
+        val verifier = java.security.Signature.getInstance("SHA256withECDSA")
+        verifier.initVerify(made.keyPair.public)
+        verifier.update(Passkeys.unb64(resp["authenticatorData"] as String)!!)
+        verifier.update(hash)
+        assertTrue(verifier.verify(Passkeys.unb64(resp["signature"] as String)!!))
+        // the login beside it is an ordinary login; the passkey entry did not make it a "different password"
+        assertEquals(2, again.list(folderId(again, "Transferred")).entries.size)
+        val second = again.importTransfer(transfer(json), "Other")
+        assertEquals(0, second.added)
+        assertEquals(0, second.keptBoth)
+        assertEquals(0, second.passkeysAdded)
+        assertEquals(1, second.passkeysSkipped)
+        assertTrue(again.list(null).groups.none { it.name == "Other" })
+        assertEquals(1, again.passkeysFor("pk.example", emptyList()).size)
     }
 
     // ---------------------------------------------------------------- restore to the original folder, folder list, older versions (E1.24)

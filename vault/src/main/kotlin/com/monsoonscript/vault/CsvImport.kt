@@ -25,9 +25,25 @@ object CsvImport {
     )
 
     /**
-     * [problem] is a sentence for the owner when the file cannot be used (then [logins] is empty and nothing should be imported).
+     * One passkey handed over by the credential transfer (E1.30.3, D112), already checked: [credentialId] and [userHandle] are base64url as stored in the
+     * KeePassXC / KeePassDX fields, [privateKeyPem] is the PKCS#8 PEM of a key that was read successfully. [rpId] is the site (lower case), [username] what the
+     * site calls the account, [apps]: Android packages of the item. [notes]: the item's notes.
+     */
+    class PasskeyLogin(
+        val title: String,
+        val rpId: String,
+        val username: String,
+        val credentialId: String,
+        val userHandle: String,
+        val privateKeyPem: String,
+        val notes: String,
+        val apps: List<String> = emptyList(),
+    )
+
+    /**
+     * [problem] is a sentence for the owner when the file cannot be used (then [logins] and [passkeyItems] are empty and nothing should be imported).
      * [notLogins]: rows of another kind (notes, cards, identities). [noPassword]: logins without a password and without a one-time code.
-     * [passkeys]: passkeys the data holds (only the credential transfer can carry them); they are counted here, never stored as logins.
+     * [passkeys]: passkeys the data holds (only the credential transfer can carry them); [passkeyItems] are the ones that can be stored.
      */
     class Parsed(
         val format: String,
@@ -36,6 +52,7 @@ object CsvImport {
         val noPassword: Int,
         val problem: String? = null,
         val passkeys: Int = 0,
+        val passkeyItems: List<PasskeyLogin> = emptyList(),
     )
 
     private val TITLE = listOf("name", "title", "sitename", "itemname", "entryname", "label")

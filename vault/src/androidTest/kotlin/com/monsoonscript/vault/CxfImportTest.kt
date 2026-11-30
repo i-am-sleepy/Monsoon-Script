@@ -95,6 +95,61 @@ class CxfImportTest {
         assertEquals(2, p.passkeys)
     }
 
+    private fun passkeyJson(
+        rpId: String = "passkeys.example", credentialId: String = Passkeys.b64(byteArrayOf(9, 8, 7)), handle: String = Passkeys.b64(byteArrayOf(1, 2)),
+        key: String = Passkeys.b64(Passkeys.generate().keyPair.private.encoded), user: String = "pat", type: String = "passkey",
+    ) = """{ "type": "$type", "credentialId": "$credentialId", "rpId": "$rpId", "username": "$user", "userDisplayName": "Pat D", "userHandle": "$handle", "key": "$key" }"""
+
+    @Test
+    fun aPasskeyIsReadWithItsKeyAndTheIdsAreMadeCanonical() {
+        val key = Passkeys.generate().keyPair.private
+        val padded = Passkeys.b64(byteArrayOf(9, 8, 7, 6)) + "==" // base64url with padding is accepted and written without
+        val item = """{ "title": "Passkeys demo", "subtitle": "pat", "scope": { "androidApps": [ { "bundleId": "com.example.pk" } ] }, "credentials": [ ${passkeyJson("Passkeys.Example", padded, key = Passkeys.b64(key.encoded))} ] }"""
+        val p = CxfImport.parse(doc(item))
+        assertNull(p.problem)
+        assertEquals(1, p.passkeys)
+        assertTrue(p.logins.isEmpty())
+        val k = p.passkeyItems.single()
+        assertEquals("Passkeys demo", k.title)
+        assertEquals("passkeys.example", k.rpId)
+        assertEquals("pat", k.username)
+        assertEquals(Passkeys.b64(byteArrayOf(9, 8, 7, 6)), k.credentialId)
+        assertEquals(Passkeys.b64(byteArrayOf(1, 2)), k.userHandle)
+        assertEquals(listOf("com.example.pk"), k.apps)
+        assertTrue(k.privateKeyPem.startsWith("-----BEGIN PRIVATE KEY-----\n"))
+        assertEquals(key.encoded.toList(), Passkeys.privateKeyOf(k.privateKeyPem.toCharArray())!!.encoded.toList())
+    }
+
+    @Test
+    fun aPasskeyBesideALoginIsAnExtraItemAndAnOlderTypeNameWorks() {
+        val item = """{ "title": "Both", "scope": { "urls": ["https://both.example"] }, "credentials": [
+            { "type": "basic-auth", "username": "pat", "password": "pw" }, ${passkeyJson("both.example", type = "public-key", user = "")} ] }"""
+        val p = CxfImport.parse(doc(item))
+        assertEquals(1, p.logins.size)
+        assertEquals(1, p.passkeyItems.size)
+        assertEquals("Pat D", p.passkeyItems[0].username) // the display name stands in for a missing user name
+        assertEquals(1, p.passkeys)
+        assertEquals(0, p.noPassword)
+    }
+
+    @Test
+    fun passkeysThatCannotBeUsedAreCountedButNotKept() {
+        val bad = listOf(
+            passkeyJson(rpId = ""), passkeyJson(credentialId = ""), passkeyJson(handle = ""), passkeyJson(key = ""), passkeyJson(key = "AAAA"),
+            passkeyJson(credentialId = "***not base64***"),
+        )
+        for (one in bad) {
+            val p = CxfImport.parse(doc("""{ "title": "P", "credentials": [ $one ] }"""))
+            assertEquals(one, 1, p.passkeys)
+            assertTrue(one, p.passkeyItems.isEmpty())
+            assertNotNull(one, p.problem)
+        }
+        val mixed = CxfImport.parse(doc("""{ "title": "P", "credentials": [ ${passkeyJson(key = "AAAA")}, ${passkeyJson()} ] }"""))
+        assertNull(mixed.problem)
+        assertEquals(2, mixed.passkeys)
+        assertEquals(1, mixed.passkeyItems.size)
+    }
+
     @Test
     fun severalAccountsAreAllRead() {
         val text = """{ "version": {"major": 1}, "accounts": [
