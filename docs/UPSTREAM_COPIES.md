@@ -7,4 +7,5 @@ The owner is told when a non-trivial piece is taken (D46).
 
 | Our file | Upstream file | Release tag | Why | How to re-sync |
 |---|---|---|---|---|
-| (none yet) | | | | |
+| `app/src/main/assets/passkey/privileged_apps_google.json` | `app/src/free/assets/passkeys_privileged_apps_google.json` | 4.5.8 | Google's list of browsers whose passkey requests may carry a web origin (a data file, not code; keeps the same format Android's `CallingAppInfo.getOrigin` reads) | Copy the upstream file again (the weekly watcher flags a new KeePassDX release) |
+| `app/src/main/assets/passkey/privileged_apps_community.json` | `app/src/free/assets/passkeys_privileged_apps_community.json` | 4.5.8 | KeePassDX's community list of further trusted browsers; ONE change: a trailing comma before `]` removed so the file is valid JSON (Android's JSON reader would read it as an extra null) | Copy again, then remove any trailing comma |

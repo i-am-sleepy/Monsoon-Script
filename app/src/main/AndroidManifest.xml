@@ -51,6 +51,29 @@
                 android:resource="@xml/autofill_service" />
         </service>
 
+        <!-- The vault as a passkey provider (E1.30.4, D113): Android's Credential Manager asks here for passkeys; the owner picks it in Android's settings (API 34+). -->
+        <service
+            android:name=".passkey.PasskeyProviderService"
+            android:enabled="true"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher"
+            android:label="@string/passkey_provider_label"
+            android:permission="android.permission.BIND_CREDENTIAL_PROVIDER_SERVICE">
+            <intent-filter>
+                <action android:name="android.service.credentials.CredentialProviderService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.credentials.provider"
+                android:resource="@xml/passkey_provider" />
+        </service>
+        <!-- The invisible screen behind a tap in the passkey sheet: unlock card, "confirm it's you", then the passkey is made or signed (E1.30.4). -->
+        <activity
+            android:name=".passkey.PasskeyActivity"
+            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|smallestScreenSize|uiMode|keyboard|navigation|density|fontScale|locale|layoutDirection"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+
         <activity
             android:name=".settings.SetupActivity"
             android:exported="true"

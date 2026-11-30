@@ -96,6 +96,10 @@ dependencies {
     implementation("androidx.credentials.providerevents:providerevents:1.0.0-beta01")
     implementation("androidx.credentials.providerevents:providerevents-play-services:1.0.0-beta01")
 
+    // E1.30.4 (D113, owner allowed in D106): the vault as an Android passkey provider (Credential Manager, Android 14+). Named here on purpose: the compile
+    // classpath must not depend on what the providerevents library happens to bring along.
+    implementation("androidx.credentials:credentials:1.5.0")
+
     // Pure-JVM unit tests for the language engines (run in CI, see .github/workflows/build.yml).
     testImplementation("junit:junit:4.13.2")
 }

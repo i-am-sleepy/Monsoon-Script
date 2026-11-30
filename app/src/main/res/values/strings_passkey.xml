@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Passkeys through Android's Credential Manager (E1.30.4, D113) -->
+    <string name="passkey_provider_label">Monsoon Script vault</string>
+    <string name="passkey_unlock_title">Unlock Monsoon Script vault</string>
+    <string name="passkey_create_account">Monsoon Script vault</string>
+    <string name="passkey_create_description">Save the passkey in your vault</string>
+    <string name="passkey_verify_title">Confirm it\'s you</string>
+    <string name="passkey_verify_signin">Sign in with the passkey for %1$s</string>
+    <string name="passkey_verify_create">Save a passkey for %1$s</string>
+    <string name="passkey_saved">Passkey saved in your vault</string>
+    <string name="passkey_err_untrusted_browser">This browser is not on the trusted list for passkeys, so the vault cannot be used here. Try Chrome or another listed browser.</string>
+    <string name="passkey_err_bad_request">The passkey request could not be read.</string>
+    <string name="passkey_err_site">The site name in the request does not belong to this page.</string>
+    <string name="passkey_err_algorithm">This site needs a kind of passkey that the vault cannot make yet.</string>
+    <string name="passkey_err_verify_needed">This site needs you to confirm it\'s you, but the phone has no fingerprint or screen lock set up.</string>
+    <string name="passkey_err_no_hash">The browser did not send what is needed to sign in.</string>
+    <string name="passkey_err_not_found">That passkey is not in the vault any more.</string>
+    <string name="passkey_err_exists">The vault already has a passkey for this account.</string>
+</resources>
