@@ -14,6 +14,9 @@ import com.monsoonscript.vault.GroupListing;
 import com.monsoonscript.vault.HistoryItem;
 import com.monsoonscript.vault.ImportResult;
 import com.monsoonscript.vault.OtpCode;
+import com.monsoonscript.vault.PasskeyCreate;
+import com.monsoonscript.vault.PasskeyCreated;
+import com.monsoonscript.vault.PasskeyItem;
 import com.monsoonscript.vault.VaultInfo;
 import com.monsoonscript.vault.VaultStatus;
 

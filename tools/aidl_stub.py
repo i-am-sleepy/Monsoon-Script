@@ -3,6 +3,17 @@
 import re, sys
 src = re.sub(r'/\*.*?\*/', '', open(sys.argv[1], encoding='utf-8').read(), flags=re.S)
 body = src[src.index('interface IVault'):]
+# The real AIDL compiler refuses a type that is not imported (CI run #130 failed on it); the stand-in would not notice, so check it here.
+imported = set(re.findall(r'^import\s+[\w\.]+\.(\w+);', src, flags=re.M))
+known = {'int', 'long', 'boolean', 'byte', 'short', 'char', 'float', 'double', 'void', 'String', 'List', 'IBinder'}
+missing = set()
+for m in re.finditer(r'^\s*([\w<>\[\]\.]+)\s+(\w+)\(([^)]*)\);', body, flags=re.M):
+    for t in [m.group(1)] + [re.sub(r'^(in|out|inout)\s+', '', a.strip()).rsplit(' ', 1)[0] for a in m.group(3).split(',') if a.strip()]:
+        for word in re.findall(r'\w+', t):
+            if word not in known and word not in imported:
+                missing.add(word)
+if missing:
+    sys.exit('IVault.aidl uses types it does not import (the AIDL compiler would refuse it): ' + ', '.join(sorted(missing)))
 out = ['package com.monsoonscript.vault;', 'public interface IVault extends android.os.IInterface {']
 for m in re.finditer(r'^\s*([\w<>\[\]\.]+)\s+(\w+)\(([^)]*)\);', body, flags=re.M):
     ret, name, args = m.groups()
