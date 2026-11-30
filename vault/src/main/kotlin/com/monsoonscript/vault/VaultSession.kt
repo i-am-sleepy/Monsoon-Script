@@ -34,6 +34,7 @@ import com.kunzisoft.keepass.database.exception.XMLMalformedDatabaseException
 import com.kunzisoft.keepass.database.file.DatabaseHeaderKDBX
 import com.kunzisoft.keepass.hardware.HardwareKey
 import com.kunzisoft.keepass.model.DatabaseInfo
+import com.kunzisoft.keepass.model.PasskeyEntryFields
 import android.net.Uri
 import java.io.File
 import java.io.FileNotFoundException
@@ -642,6 +643,90 @@ class VaultSession(
             }
         }
         return Checked(items, summaries)
+    }
+
+    // ------------------------------------------------------------------------------------------------------------------------ passkeys (E1.30, D112)
+
+    /**
+     * The passkeys stored for [rpId] (the site), narrowed to [credentialIds] when that list is not empty. They are the KeePassXC / KeePassDX "KPEX_PASSKEY_*"
+     * fields of an entry. The recycle bin is not searched. NOTE: the engine's Passkey object points at the entry's own arrays, so it is never cleared here.
+     */
+    @Synchronized
+    fun passkeysFor(rpId: String, credentialIds: List<String>): List<PasskeyItem> {
+        val d = requireDb()
+        val site = rpId.trim().lowercase()
+        val root = d.rootGroup
+        if (site.isEmpty() || root == null) return emptyList()
+        val found = ArrayList<PasskeyItem>()
+        walk(root, binId(d)) { e ->
+            val p = e.getPasskey()
+            if (p != null && p.relyingParty.trim().lowercase() == site && (credentialIds.isEmpty() || p.credentialId in credentialIds)) {
+                found.add(PasskeyItem(idOf(e.nodeId), e.title.ifEmpty { p.relyingParty }, p.username.ifEmpty { e.username }, p.credentialId))
+            }
+        }
+        return found.sortedBy { it.title.lowercase() }.take(MAX_MATCHES)
+    }
+
+    /** Makes a passkey (ES256), stores it as a new entry in the root folder (one save) and returns the registration JSON for the site. */
+    @Synchronized
+    fun createPasskey(request: PasskeyCreate): PasskeyCreated {
+        val d = requireWritable()
+        val rpId = request.rpId.trim().lowercase()
+        if (rpId.isEmpty()) throw VaultException(VaultError.INVALID, "The site did not say which site the passkey is for")
+        val handle = Passkeys.unb64(request.userId) ?: throw VaultException(VaultError.INVALID, "The account id in the request is not valid")
+        if (request.excludeIds.isNotEmpty() && passkeysFor(rpId, request.excludeIds).isNotEmpty()) {
+            throw VaultException(VaultError.INVALID, "This vault already has a passkey for this account")
+        }
+        val root = d.rootGroup ?: throw VaultException(VaultError.INTERNAL, "The vault has no root folder")
+        val key = Passkeys.generate()
+        val publicKey = key.keyPair.public as java.security.interfaces.ECPublicKey
+        val flags = Passkeys.FLAG_UP or (if (request.userVerified) Passkeys.FLAG_UV else 0) or Passkeys.FLAG_BE or Passkeys.FLAG_BS or Passkeys.FLAG_AT
+        val authData = Passkeys.authData(rpId, flags, Passkeys.attestedData(key.credentialId, publicKey))
+        val json = Passkeys.registrationJson(key.credentialId, publicKey, authData, request.clientDataJson)
+        val userName = request.userName.ifBlank { request.userDisplayName }
+        val draft = EntryDraft(
+            null, idOf(root.nodeId), request.rpName.ifBlank { rpId }, userName, null, "https://$rpId", "",
+            listOf(
+                FieldItem(PasskeyEntryFields.FIELD_USERNAME, userName, false),
+                FieldItem(PasskeyEntryFields.FIELD_PRIVATE_KEY, Passkeys.pemOf(key.keyPair.private), true),
+                FieldItem(PasskeyEntryFields.FIELD_CREDENTIAL_ID, Passkeys.b64(key.credentialId), true),
+                FieldItem(PasskeyEntryFields.FIELD_USER_HANDLE, Passkeys.b64(handle), true),
+                FieldItem(PasskeyEntryFields.FIELD_RELYING_PARTY, rpId, false),
+                FieldItem(PasskeyEntryFields.FIELD_FLAG_BE, "1", false),
+                FieldItem(PasskeyEntryFields.FIELD_FLAG_BS, "1", false),
+            ),
+        )
+        val entry = d.createEntry() ?: throw VaultException(VaultError.INTERNAL, "The engine could not create an entry")
+        fill(entry, draft, keepFrom = null, otp = null)
+        val tags = entry.tags
+        tags.put(PasskeyEntryFields.PASSKEY_TAG)
+        entry.tags = tags
+        entry.touch(modified = true, touchParents = true)
+        root.touch(modified = true, touchParents = true)
+        d.addEntryTo(entry, root)
+        val id = idOf(entry.nodeId)
+        changed(idOf(root.nodeId))
+        return PasskeyCreated(id, json)
+    }
+
+    /** Signs a sign-in with the passkey of [entryId] and returns the authentication JSON (the private key stays in this process). */
+    @Synchronized
+    fun signPasskey(entryId: String, clientDataHash: ByteArray, clientDataJson: ByteArray?, userVerified: Boolean): String {
+        val d = requireDb()
+        val entry = entryById(d, entryId)
+        val passkey = entry.getPasskey() ?: throw VaultException(VaultError.NOT_FOUND, "This entry has no passkey")
+        val key = Passkeys.privateKeyOf(passkey.privateKeyPem) ?: throw VaultException(VaultError.INVALID, "The private key of this passkey cannot be read")
+        val credentialId = Passkeys.unb64(passkey.credentialId) ?: throw VaultException(VaultError.INVALID, "The credential id of this passkey is not valid")
+        val handle = Passkeys.unb64(passkey.userHandle)
+        val flags = Passkeys.FLAG_UP or (if (userVerified) Passkeys.FLAG_UV else 0) or
+            (if (passkey.backupEligibility != false) Passkeys.FLAG_BE else 0) or (if (passkey.backupState != false) Passkeys.FLAG_BS else 0)
+        val authData = Passkeys.authData(passkey.relyingParty.trim().lowercase(), flags)
+        val signature = try {
+            Passkeys.sign(key, authData, clientDataHash)
+        } catch (e: java.security.GeneralSecurityException) {
+            throw VaultException(VaultError.INVALID, "This passkey cannot sign: ${e.javaClass.simpleName}", e)
+        }
+        return Passkeys.authenticationJson(credentialId, authData, signature, handle, clientDataJson)
     }
 
     /** A fingerprint to compare passwords with (SHA-256 of the UTF-8 text, as hex); "" for no password. The password itself is neither kept nor sent anywhere. */

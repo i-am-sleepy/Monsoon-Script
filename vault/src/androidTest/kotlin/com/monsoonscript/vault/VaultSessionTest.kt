@@ -950,6 +950,83 @@ class VaultSessionTest {
         expectError(VaultError.READ_ONLY) { ro.importTransfer(transfer(cxf), "X") }
     }
 
+    // ---------------------------------------------------------------- passkeys (E1.30, D112)
+
+    private fun passkeyRequest(user: String = "jane", userId: String = Passkeys.b64(byteArrayOf(1, 2, 3, 4)), exclude: List<String> = emptyList(), client: ByteArray? = "{}".toByteArray()) =
+        PasskeyCreate("example.com", "Example", userId, user, "Jane D", client, true, exclude)
+
+    @Test
+    fun aNewPasskeyIsStoredFoundAndSignsWithoutTheKeyLeavingTheVault() {
+        val s = newVault()
+        val made = s.createPasskey(passkeyRequest())
+        val reg = MiniJson.parse(made.responseJson) as Map<*, *>
+        val credentialId = reg["id"] as String
+        s.lock()
+        val again = openVault()
+        val found = again.passkeysFor("EXAMPLE.com", emptyList())
+        assertEquals(1, found.size)
+        assertEquals(made.entryId, found[0].entryId)
+        assertEquals("jane", found[0].username)
+        assertEquals(credentialId, found[0].credentialId)
+        assertEquals("Example", found[0].title)
+        assertTrue(again.passkeysFor("other.example", emptyList()).isEmpty())
+        // the entry shows its fields, but the private key and ids are never handed out
+        val detail = again.entry(made.entryId)
+        assertEquals("https://example.com", detail.summary.url)
+        val key = detail.fields.single { it.name == "KPEX_PASSKEY_PRIVATE_KEY_PEM" }
+        assertTrue(key.protect && key.value == null)
+        // a sign-in verifies with the public key from the registration
+        val hash = Passkeys.sha256("client data".toByteArray())
+        val auth = MiniJson.parse(again.signPasskey(made.entryId, hash, null, true)) as Map<*, *>
+        val resp = auth["response"] as Map<*, *>
+        assertEquals(credentialId, auth["id"])
+        assertTrue(!resp.containsKey("clientDataJSON"))
+        assertEquals(Passkeys.b64(byteArrayOf(1, 2, 3, 4)), resp["userHandle"])
+        val authData = Passkeys.unb64(resp["authenticatorData"] as String)!!
+        assertEquals(37, authData.size)
+        assertEquals(0x1d, authData[32].toInt() and 0xff) // UP + UV + BE + BS
+        val publicKey = java.security.KeyFactory.getInstance("EC").generatePublic(java.security.spec.X509EncodedKeySpec(Passkeys.unb64((reg["response"] as Map<*, *>)["publicKey"] as String)!!))
+        val verifier = java.security.Signature.getInstance("SHA256withECDSA")
+        verifier.initVerify(publicKey)
+        verifier.update(authData)
+        verifier.update(hash)
+        assertTrue(verifier.verify(Passkeys.unb64(resp["signature"] as String)!!))
+    }
+
+    @Test
+    fun passkeysAreFoundByCredentialIdAndASecondAccountIsKept() {
+        val s = newVault()
+        val one = s.createPasskey(passkeyRequest("jane", Passkeys.b64(byteArrayOf(1))))
+        val two = s.createPasskey(passkeyRequest("john", Passkeys.b64(byteArrayOf(2))))
+        val idOne = (MiniJson.parse(one.responseJson) as Map<*, *>)["id"] as String
+        val both = s.passkeysFor("example.com", emptyList())
+        assertEquals(setOf("jane", "john"), both.map { it.username }.toSet())
+        assertEquals(listOf(one.entryId), s.passkeysFor("example.com", listOf(idOne)).map { it.entryId })
+        assertTrue(s.passkeysFor("example.com", listOf("unknown")).isEmpty())
+        // the site already knows jane's passkey: a second one for her is refused and nothing is added
+        expectError(VaultError.INVALID) { s.createPasskey(passkeyRequest("jane", Passkeys.b64(byteArrayOf(1)), exclude = listOf(idOne))) }
+        assertEquals(2, s.passkeysFor("example.com", emptyList()).size)
+        assertTrue(two.entryId != one.entryId)
+    }
+
+    @Test
+    fun anOrdinaryAppGetsItsClientDataBackAndBadRequestsAreRefused() {
+        val s = newVault()
+        val client = "{\"type\":\"webauthn.create\",\"origin\":\"android:apk-key-hash:x\"}".toByteArray()
+        val made = s.createPasskey(passkeyRequest(client = client))
+        assertEquals(Passkeys.b64(client), ((MiniJson.parse(made.responseJson) as Map<*, *>)["response"] as Map<*, *>)["clientDataJSON"])
+        expectError(VaultError.INVALID) { s.createPasskey(PasskeyCreate("", "x", Passkeys.b64(byteArrayOf(1)), "u", "u", null, true, emptyList())) }
+        expectError(VaultError.INVALID) { s.createPasskey(PasskeyCreate("a.example", "x", "not base64 !!", "u", "u", null, true, emptyList())) }
+        expectError(VaultError.NOT_FOUND) { s.signPasskey(java.util.UUID.randomUUID().toString(), ByteArray(32), null, false) }
+        val login = login(s, "plain", "https://plain.example", "u", "pw")
+        expectError(VaultError.NOT_FOUND) { s.signPasskey(login, ByteArray(32), null, false) } // an entry without a passkey
+        s.lock()
+        expectError(VaultError.LOCKED) { s.passkeysFor("example.com", emptyList()) }
+        val ro = session()
+        ro.open(store(), pw, null, readOnly = true)
+        expectError(VaultError.READ_ONLY) { ro.createPasskey(passkeyRequest()) }
+    }
+
     // ---------------------------------------------------------------- restore to the original folder, folder list, older versions (E1.24)
 
     @Test

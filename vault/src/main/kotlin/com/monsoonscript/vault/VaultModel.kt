@@ -255,3 +255,27 @@ data class OtpCode(
     val period: Int,
     val kind: Int,
 ) : Parcelable
+
+/** One passkey the vault holds for a site (E1.30, D112): enough to show it in Android's list. The private key never leaves the vault process. */
+@Parcelize
+data class PasskeyItem(val entryId: String, val title: String, val username: String, val credentialId: String) : Parcelable
+
+/**
+ * A request to make a new passkey (E1.30): the vault process creates the key, stores the entry and answers with the registration JSON. [clientDataJson] is
+ * only given for an ordinary app (a browser sends its own). The "none" attestation does not sign the client data, so its hash is not needed here. [excludeIds]: credential ids the site already knows (base64url).
+ */
+@Parcelize
+class PasskeyCreate(
+    val rpId: String,
+    val rpName: String,
+    val userId: String,
+    val userName: String,
+    val userDisplayName: String,
+    val clientDataJson: ByteArray?,
+    val userVerified: Boolean,
+    val excludeIds: List<String>,
+) : Parcelable
+
+/** The new passkey's entry and the `registrationResponseJson` for the site (E1.30). */
+@Parcelize
+data class PasskeyCreated(val entryId: String, val responseJson: String) : Parcelable

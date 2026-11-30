@@ -168,6 +168,13 @@ class VaultService : Service() {
 
         override fun check(): CheckReport = onEngine { session.check() }
 
+        override fun passkeysFor(rpId: String?, credentialIds: MutableList<String>?): List<PasskeyItem> = onEngine { session.passkeysFor(need(rpId), credentialIds.orEmpty()) }
+
+        override fun createPasskey(request: PasskeyCreate?): PasskeyCreated = onEngine { session.createPasskey(need(request)) }
+
+        override fun signPasskey(entryId: String?, clientDataHash: ByteArray?, clientDataJson: ByteArray?, userVerified: Boolean): String =
+            onEngine { session.signPasskey(need(entryId), need(clientDataHash), clientDataJson, userVerified) }
+
         override fun cleanDuplicates(): CleanResult = onEngine { session.cleanDuplicates() }
 
         override fun retrySave(): Change = onEngine { session.retrySave() }

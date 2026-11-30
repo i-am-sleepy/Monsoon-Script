@@ -91,6 +91,18 @@ interface IVault {
     /** Moves the extra copies of exact duplicates (same login, same password; the newest stays) to the recycle bin. Refused when the vault has no recycle bin. */
     CleanResult cleanDuplicates();
 
+    /**
+     * Passkeys (E1.30, D112). The vault finds them, makes them and signs with them; the private key never leaves this process.
+     * [passkeysFor]: the passkeys for a site (relying party id), narrowed to [credentialIds] (base64url) when that list is not empty.
+     */
+    List<PasskeyItem> passkeysFor(String rpId, in List<String> credentialIds);
+
+    /** Makes a new passkey, stores it (one save) and returns its entry and the registration JSON. INVALID when the site already has one of [PasskeyCreate.excludeIds]. */
+    PasskeyCreated createPasskey(in PasskeyCreate request);
+
+    /** Signs a sign-in with the passkey of [entryId] and returns the authentication JSON. [clientDataJson] is null for a browser. */
+    String signPasskey(String entryId, in byte[] clientDataHash, in byte[] clientDataJson, boolean userVerified);
+
     /** The kept earlier versions of the open vault, newest first (E1.16). */
     List<BackupInfo> backups();
     /** Replaces the vault file with that kept version (the current one is kept first) and LOCKS the vault: the restored file has its own master password. */
