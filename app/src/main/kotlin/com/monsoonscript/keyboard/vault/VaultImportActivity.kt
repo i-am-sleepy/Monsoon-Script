@@ -2,6 +2,7 @@ package com.monsoonscript.keyboard.vault
 
 import android.content.Intent
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -48,7 +49,7 @@ internal class VaultImportActivity : VaultBaseActivity() {
     private val stalled = Runnable {
         if (!waiting || !resumed || !alive) return@Runnable
         waiting = false
-        noteOnTransferPage(getString(R.string.import_transfer_silent))
+        noteOnTransferPage(getString(R.string.import_transfer_silent) + "\n" + phoneLine())
     }
 
     override fun onResume() {
@@ -268,15 +269,15 @@ internal class VaultImportActivity : VaultBaseActivity() {
             when (outcome) {
                 is CredentialTransfer.Outcome.Data -> sendTransfer(outcome.json, name)
                 CredentialTransfer.Outcome.Cancelled -> noteOnTransferPage(getString(R.string.import_transfer_cancelled))
-                CredentialTransfer.Outcome.NoExporter -> noteOnTransferPage(getString(R.string.import_transfer_none))
-                CredentialTransfer.Outcome.Unavailable -> noteOnTransferPage(getString(R.string.import_transfer_unavailable))
+                CredentialTransfer.Outcome.NoExporter -> noteOnTransferPage(getString(R.string.import_transfer_none) + "\n" + phoneLine())
+                CredentialTransfer.Outcome.Unavailable -> noteOnTransferPage(getString(R.string.import_transfer_unavailable) + "\n" + phoneLine())
                 is CredentialTransfer.Outcome.Failed -> {
                     try {
                         CrashLog.record(this, "Credential transfer", outcome.error)
                     } catch (x: Throwable) {
                         // the record must never be the next problem
                     }
-                    noteOnTransferPage(getString(R.string.import_transfer_failed, errorText(outcome.error)))
+                    noteOnTransferPage(getString(R.string.import_transfer_failed, errorText(outcome.error)) + "\n" + phoneLine())
                 }
             }
         }
@@ -284,6 +285,16 @@ internal class VaultImportActivity : VaultBaseActivity() {
 
     /** The error's name and its short message (no logins are ever in it), so a report says which step went wrong. */
     private fun errorText(e: Throwable): String = e.javaClass.simpleName + (e.message?.takeIf { it.isNotBlank() }?.let { ": " + it.take(90) } ?: "")
+
+    /** Which Android and Google Play services the phone has: the first thing a report about a transfer that shows nothing needs. */
+    private fun phoneLine(): String {
+        val gms = try {
+            packageManager.getPackageInfo("com.google.android.gms", 0).versionName
+        } catch (e: Exception) {
+            null
+        }
+        return getString(R.string.import_transfer_phone, Build.VERSION.RELEASE, gms ?: getString(R.string.import_transfer_unknown))
+    }
 
     private fun noteOnTransferPage(text: String) {
         transferNote = text

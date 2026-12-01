@@ -12,6 +12,7 @@
 
     <!-- Android 11+: without this the keyboard cannot see the phone's speech service and SpeechRecognizer.isRecognitionAvailable lies. -->
     <queries>
+        <package android:name="com.google.android.gms" />
         <intent>
             <action android:name="android.speech.RecognitionService" />
         </intent>

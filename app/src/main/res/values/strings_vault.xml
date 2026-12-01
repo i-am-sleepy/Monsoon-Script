@@ -342,8 +342,10 @@
     <string name="import_transfer_back">Back</string>
     <string name="import_transfer_cancelled">The transfer was cancelled. Nothing was imported.</string>
     <string name="import_transfer_none">No app on this phone offers to hand over its logins this way (the other app may be too old, or not support transfer yet). Go back and use a CSV file from it instead.</string>
-    <string name="import_transfer_silent">Android showed no window, so nothing was imported. That usually means no app on this phone offers its logins this way yet: Google Password Manager needs Google Play services 26.21 or newer (Settings > Apps > Google Play services) and its own update. Go back and use a CSV file instead; Google passwords can be exported as CSV at passwords.google.com.</string>
-    <string name="import_transfer_unavailable">Google Play services is missing or too old on this phone for direct transfer. Update it in the Play Store, or go back and use a CSV file instead.</string>
+    <string name="import_transfer_silent">Android showed no window, so nothing was imported. This phone\'s Google services may not hand over their saved passwords this way yet; that depends on Google and cannot be forced from here. Go back and use a CSV file instead: it always works.</string>
+    <string name="import_transfer_phone">Phone: Android %1$s, Google Play services %2$s.</string>
+    <string name="import_transfer_unknown">unknown</string>
+    <string name="import_transfer_unavailable">Google Play services is missing or too old on this phone for direct transfer (Android updates it by itself). Go back and use a CSV file instead.</string>
     <string name="import_transfer_failed">The transfer did not work (%1$s). Nothing was imported. Details are in Settings > Voice typing > Problem report; a CSV file always works instead.</string>
     <string name="import_done_transfer">Imported from %1$s</string>
     <string name="import_passkeys_found">Passkeys found</string>
