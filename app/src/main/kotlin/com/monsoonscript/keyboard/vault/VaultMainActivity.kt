@@ -329,12 +329,14 @@ internal class VaultMainActivity : VaultBaseActivity() {
         }
         lateinit var menuButton: View
         menuButton = ui.iconButton(VaultIcons.Kind.MORE, getString(R.string.vault_menu), c.text) { showMenu(menuButton) }
+        val settingsButton = ui.iconButton(VaultIcons.Kind.GEAR, getString(R.string.vault_settings), c.text) { startActivity(Intent(this, VaultSettingsActivity::class.java)) }
         val bar = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             setPadding(ui.dp(8), ui.dp(10), ui.dp(8), ui.dp(4))
             addView(ui.backButton { goUp() })
             addView(titleView, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            addView(settingsButton)
             addView(menuButton)
         }
         searchBox = ui.textBox(getString(R.string.vault_search)).apply {

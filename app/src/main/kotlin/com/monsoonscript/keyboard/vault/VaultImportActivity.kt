@@ -3,6 +3,8 @@ package com.monsoonscript.keyboard.vault
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.os.ParcelFileDescriptor
 import android.provider.DocumentsContract
 import android.widget.EditText
@@ -39,6 +41,37 @@ internal class VaultImportActivity : VaultBaseActivity() {
     private var viaTransfer = false
     /** A sentence on the transfer page about what just happened (nothing offered, window closed, failed). */
     private var transferNote: String? = null
+    /** A transfer was started and Android has not answered yet (E1.29): if the window never shows, a sentence says so instead of leaving the page silent. */
+    private var waiting = false
+    private var resumed = false
+    private val stallHandler = Handler(Looper.getMainLooper())
+    private val stalled = Runnable {
+        if (!waiting || !resumed || !alive) return@Runnable
+        waiting = false
+        noteOnTransferPage(getString(R.string.import_transfer_silent))
+    }
+
+    override fun onResume() {
+        super.onResume()
+        resumed = true
+        if (waiting) armStall(3000) // back from Android's window: the answer comes within moments, if there is one
+    }
+
+    override fun onPause() {
+        resumed = false
+        stallHandler.removeCallbacks(stalled)
+        super.onPause()
+    }
+
+    override fun onDestroy() {
+        stallHandler.removeCallbacksAndMessages(null)
+        super.onDestroy()
+    }
+
+    private fun armStall(ms: Long) {
+        stallHandler.removeCallbacks(stalled)
+        stallHandler.postDelayed(stalled, ms)
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -226,23 +259,31 @@ internal class VaultImportActivity : VaultBaseActivity() {
         }
         folder = name
         transferNote = null
+        waiting = true
+        armStall(12000)
         CredentialTransfer.start(this) { outcome ->
+            waiting = false
+            stallHandler.removeCallbacks(stalled)
             if (!alive) return@start
             when (outcome) {
                 is CredentialTransfer.Outcome.Data -> sendTransfer(outcome.json, name)
                 CredentialTransfer.Outcome.Cancelled -> noteOnTransferPage(getString(R.string.import_transfer_cancelled))
                 CredentialTransfer.Outcome.NoExporter -> noteOnTransferPage(getString(R.string.import_transfer_none))
+                CredentialTransfer.Outcome.Unavailable -> noteOnTransferPage(getString(R.string.import_transfer_unavailable))
                 is CredentialTransfer.Outcome.Failed -> {
                     try {
                         CrashLog.record(this, "Credential transfer", outcome.error)
                     } catch (x: Throwable) {
                         // the record must never be the next problem
                     }
-                    noteOnTransferPage(getString(R.string.import_transfer_failed, outcome.error.javaClass.simpleName))
+                    noteOnTransferPage(getString(R.string.import_transfer_failed, errorText(outcome.error)))
                 }
             }
         }
     }
+
+    /** The error's name and its short message (no logins are ever in it), so a report says which step went wrong. */
+    private fun errorText(e: Throwable): String = e.javaClass.simpleName + (e.message?.takeIf { it.isNotBlank() }?.let { ": " + it.take(90) } ?: "")
 
     private fun noteOnTransferPage(text: String) {
         transferNote = text

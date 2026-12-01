@@ -13,7 +13,7 @@ import android.graphics.drawable.Drawable
  * Kept in the vault package so the vault work does not touch the app-wide icon file.
  */
 internal object VaultIcons {
-    enum class Kind { LOCK, KEY, FOLDER, PLUS, COPY, EYE, EYE_OFF, TRASH, EDIT, REFRESH, MORE, LINK, SAVE_FILE }
+    enum class Kind { LOCK, KEY, FOLDER, PLUS, COPY, EYE, EYE_OFF, TRASH, EDIT, REFRESH, MORE, LINK, SAVE_FILE, GEAR }
 
     fun drawable(kind: Kind, color: Int, sizePx: Int): Drawable = IconDrawable(kind, color, sizePx)
 
@@ -153,6 +153,23 @@ internal object VaultIcons {
                     canvas.drawCircle(12f, 5f, 1.8f, dot)
                     canvas.drawCircle(12f, 12f, 1.8f, dot)
                     canvas.drawCircle(12f, 19f, 1.8f, dot)
+                }
+                Kind.GEAR -> {
+                    // a cog: eight teeth around a body, and the hole in the middle
+                    val cog = Path()
+                    for (i in 0 until 8) {
+                        val c = i * 45.0
+                        val points = arrayOf(doubleArrayOf(c - 13, 7.0), doubleArrayOf(c - 8, 9.8), doubleArrayOf(c + 8, 9.8), doubleArrayOf(c + 13, 7.0), doubleArrayOf(c + 22.5, 7.0))
+                        for ((k, pt) in points.withIndex()) {
+                            val a = Math.toRadians(pt[0])
+                            val x = (12 + pt[1] * Math.cos(a)).toFloat()
+                            val y = (12 + pt[1] * Math.sin(a)).toFloat()
+                            if (i == 0 && k == 0) cog.moveTo(x, y) else cog.lineTo(x, y)
+                        }
+                    }
+                    cog.close()
+                    canvas.drawPath(cog, line)
+                    canvas.drawCircle(12f, 12f, 3f, line)
                 }
                 Kind.LINK -> {
                     val p = Path().apply {

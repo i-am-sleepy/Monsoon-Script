@@ -6,3 +6,5 @@ open class ImportCredentialsException : Exception()
 class ImportCredentialsCancellationException : ImportCredentialsException()
 
 class ImportCredentialsNoExportOptionException : ImportCredentialsException()
+
+class ImportCredentialsProviderConfigurationException : ImportCredentialsException()
