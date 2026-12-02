@@ -127,7 +127,9 @@ class MonsoonIme : InputMethodService(), KeyboardView.Listener {
     private var calcRadians = false
     private var calcOffer: CalcOffer? = null
     private var edgesOn = true
-    private val edgeFill = EdgeFill({ keyboard?.palette }, { resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE })
+    private val edgeFill = EdgeFill(
+        { keyboard?.palette }, { resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE }, { edgeMode() },
+    )
 
     /** The run of characters since the last space (shortcuts). It also keeps [calcRun] in step: every place that feeds, clears or rebuilds the one does the same to the other. */
     private val triggerRun = object : TriggerRun() {
@@ -247,10 +249,20 @@ class MonsoonIme : InputMethodService(), KeyboardView.Listener {
 
     /** The panel that is on screen in place of the keys (emoji or clipboard); null while the keys show. */
     private var shownPanel: View? = null
+        set(value) {
+            field = value
+            edgeFill.invalidateSelf() // keys, a secondary panel or a small window: the bottom bar follows
+        }
     private val searchPanel: SearchablePanel? get() = shownPanel as? SearchablePanel
 
     /** Typing into a panel's search bar: [searchBuf] holds the finished part of the query, the Avro composer the word in progress. */
     private var panelSearch = false
+        set(value) {
+            if (field != value) {
+                field = value
+                edgeFill.invalidateSelf() // the bottom bar follows the look that is showing
+            }
+        }
     private val searchBuf = StringBuilder()
     private var searchCaret = 0 // the voice panel's text box has a caret that can be moved; other panels always type at the end of the query
 
@@ -341,6 +353,7 @@ class MonsoonIme : InputMethodService(), KeyboardView.Listener {
         keyboard = v
         // The keys and (once the emoji key is used) the emoji panel share this column; only one of them is visible at a time, except while searching.
         val r = CutoutRoot(this) { keyboard?.palette }
+        r.mode = { edgeMode() }
         r.orientation = LinearLayout.VERTICAL
         // the notch option: when the window reaches under the camera cutout the keys keep clear of it and the background is painted into the gap (see CutoutRoot)
         r.setOnApplyWindowInsetsListener { view, insets ->
@@ -681,6 +694,7 @@ class MonsoonIme : InputMethodService(), KeyboardView.Listener {
         val w = window?.window ?: return
         // with a picture on the keys the bar at the bottom shows the picture too (the phone's bar color is see-through and the window behind it is the picture), else the plain theme color
         val fill = edgesOn && v.palette.backdrop != null
+        (root as? CutoutRoot)?.windowAligned = fill
         w.setBackgroundDrawable(if (fill) edgeFill else ColorDrawable(v.backgroundColor))
         if (fill) edgeFill.invalidateSelf()
         w.addFlags(WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS)
@@ -1010,6 +1024,13 @@ class MonsoonIme : InputMethodService(), KeyboardView.Listener {
         }
         for (w in words) if (w !in out) out.add(w)
         return out
+    }
+
+    /** Which look of the picture is showing: the small windows (voice typing, a panel's search bar), a secondary panel (full emoji / clipboard) or the keys. */
+    private fun edgeMode(): Int = when {
+        voicePanel?.visibility == View.VISIBLE || panelSearch -> KeyboardView.MODE_SMALL
+        shownPanel != null -> KeyboardView.MODE_SECONDARY
+        else -> KeyboardView.MODE_KEYS
     }
 
     /**

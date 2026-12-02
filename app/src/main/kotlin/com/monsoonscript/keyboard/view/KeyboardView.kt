@@ -1484,23 +1484,40 @@ class KeyboardView(context: Context) : View(context) {
         val bubble: Int,
         /** The picture behind everything (L10 step 2, D87), or null: then the plain [bg] color. */
         val backdrop: Backdrop? = null,
-        /** The picture as the small windows (voice, emoji, clipboard) show it: its own blur and placement. */
+        /** The picture as the SMALL windows show it (search bar of the panels, voice typing, password panel): its own blur and placement. */
         val panelBackdrop: Backdrop? = null,
+        /** The picture as the SECONDARY panels show it (the full emoji and clipboard panels): its own blur and placement. */
+        val secondaryBackdrop: Backdrop? = null,
         /** The key shape of the theme (L10 step 4, D96): corner radius in dp (8 = the keyboard's old look), outline color (0 = none), soft shadow. */
         val keyRadiusDp: Float = 8f,
         val keyBorderColor: Int = 0,
         val keyShadow: Boolean = false,
     ) {
+        /** The backdrop of one of the three looks: [MODE_KEYS], [MODE_SECONDARY] or [MODE_SMALL]. */
+        fun backdropFor(mode: Int): Backdrop? = when (mode) {
+            MODE_SECONDARY -> secondaryBackdrop
+            MODE_SMALL -> panelBackdrop
+            else -> backdrop
+        }
+
         /** Paint the whole background of [view] (the picture, faded and placed for the way the phone is held, or the plain color). */
         fun paintBackground(view: View, c: Canvas) = paint(backdrop, view, c)
 
-        /** The same for a small window (voice, emoji, clipboard): its own blur and placement of the picture. */
+        /** The same for a SMALL window (search bar of the panels, voice typing): its own blur and placement of the picture. */
         fun paintPanelBackground(view: View, c: Canvas) = paint(panelBackdrop, view, c)
+
+        /** The same for a SECONDARY panel (the full emoji and clipboard panels). */
+        fun paintSecondaryBackground(view: View, c: Canvas) = paint(secondaryBackdrop, view, c)
+
+        /** The same for the look [mode] (used by the background behind the keys and the bar at the bottom). */
+        fun paintFor(mode: Int, view: View, c: Canvas) = paint(backdropFor(mode), view, c)
 
         /** Paint the rectangle as background again: it hides what is under it and still shows the picture. [paint] is only used for the plain color. */
         fun erase(view: View, c: Canvas, l: Float, t: Float, r: Float, b: Float, paint: Paint) = eraseWith(backdrop, view, c, l, t, r, b, paint)
 
         fun erasePanel(view: View, c: Canvas, l: Float, t: Float, r: Float, b: Float, paint: Paint) = eraseWith(panelBackdrop, view, c, l, t, r, b, paint)
+
+        fun eraseSecondary(view: View, c: Canvas, l: Float, t: Float, r: Float, b: Float, paint: Paint) = eraseWith(secondaryBackdrop, view, c, l, t, r, b, paint)
 
         private fun paint(b: Backdrop?, view: View, c: Canvas) {
             if (b != null) drawBackdrop(b, view, c) else c.drawColor(bg)
@@ -1518,13 +1535,19 @@ class KeyboardView(context: Context) : View(context) {
             }
         }
 
-        /** Draw [b] for [view]; when the keyboard column has side padding (the notch option) the picture is laid over the WHOLE column so it lines up with the padded edges. */
+        /**
+         * Draw [b] for [view]. With the edges option on, the picture is ONE image over the whole keyboard window (the keys, the panels, the strip beside the camera hole
+         * and the bar at the bottom): every view draws that window-sized picture shifted by its own place in the window, so they all line up and nothing repeats.
+         */
         private fun drawBackdrop(b: Backdrop, view: View, c: Canvas) {
-            val host = view.parent as? CutoutRoot
-            if (host != null && host.hasSidePadding()) {
+            val host = if (view is CutoutRoot) view else view.parent as? CutoutRoot
+            if (host != null && host.windowAligned) {
+                val top = view.rootView
+                val at = IntArray(2)
+                view.getLocationInWindow(at)
                 c.save()
-                c.translate(-view.left.toFloat(), 0f)
-                b.draw(c, host.width, view.height, landscape(view))
+                c.translate(-at[0].toFloat(), -at[1].toFloat())
+                b.draw(c, top.width, top.height, landscape(view))
                 c.restore()
             } else {
                 b.draw(c, view.width, view.height, landscape(view))
@@ -1534,8 +1557,12 @@ class KeyboardView(context: Context) : View(context) {
         private fun landscape(view: View): Boolean = view.resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
     }
 
-    private companion object {
-        const val MAX_PTR = 4
+    companion object {
+        /** The three looks of the background picture (see PictureTarget): the keys, the full emoji / clipboard panels, the small windows. */
+        const val MODE_KEYS = 0
+        const val MODE_SECONDARY = 1
+        const val MODE_SMALL = 2
+        private const val MAX_PTR = 4
         const val SHIFT_OFF = 0
         const val SHIFT_ONCE = 1
         const val SHIFT_LOCKED = 2

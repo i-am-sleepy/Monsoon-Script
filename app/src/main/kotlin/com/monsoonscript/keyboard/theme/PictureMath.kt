@@ -75,12 +75,12 @@ object PictureMath {
 
     /**
      * The shape (width / height) of the keyboard, to draw the crop frame in: [widthDp] is the screen's short side in portrait or its long side in landscape,
-     * [heightPercent] the key height setting, [rows] 4 or 5 (number row). The same sizes the keyboard view uses (strip 44 / 38 dp, key row 52 / 42 dp, small padding).
+     * [heightPercent] the key height setting, [rows] 4 or 5 (number row), [extraDp] more height below the keys (the bottom bar when the picture covers it). The same sizes the keyboard view uses (strip 44 / 38 dp, key row 52 / 42 dp, small padding).
      */
-    fun keyboardAspect(landscape: Boolean, widthDp: Float, heightPercent: Int, rows: Int): Float {
+    fun keyboardAspect(landscape: Boolean, widthDp: Float, heightPercent: Int, rows: Int, extraDp: Float = 0f): Float {
         val strip = if (landscape) 38f else 44f
         val row = (if (landscape) 42f else 52f) * heightPercent.coerceIn(60, 160) / 100f
-        val h = strip + row * rows + 8f
+        val h = strip + row * rows + 8f + extraDp
         return (widthDp / h).coerceIn(1f, 8f)
     }
 

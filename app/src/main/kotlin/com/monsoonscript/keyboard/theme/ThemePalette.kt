@@ -16,16 +16,20 @@ fun ThemeColors.toPalette(
     border: Boolean = false,
     shadow: Boolean = false,
     panelBackdrop: Backdrop? = null,
+    secondaryBackdrop: Backdrop? = null,
 ): KeyboardView.Palette {
     val pressedOpacity = keyOpacity + (100 - keyOpacity) / 2
     fun see(c: Int, percent: Int) = if (backdrop == null || percent >= 100) c else ColorMath.withAlpha(c, percent)
     return KeyboardView.Palette(
         bg, see(key, keyOpacity), see(keyPressed, pressedOpacity), see(special, keyOpacity), see(specialPressed, pressedOpacity),
-        accent, accentPressed, text, textMuted, onAccent, bubble, backdrop, panelBackdrop,
+        accent, accentPressed, text, textMuted, onAccent, bubble, backdrop, panelBackdrop, secondaryBackdrop,
         ThemeSpec.cornerDp(roundness), if (border) (text and 0x00FFFFFF) or 0x66000000 else 0, shadow,
     )
 }
 
 /** The palette of this theme, with its background picture if it has one (L10 step 2, D87; blur and small windows step 2c, D103). */
 fun ThemeSpec.palette(context: Context): KeyboardView.Palette =
-    colors().toPalette(ThemePictures.backdrop(context, this, false), keyOpacity, keyRoundness, keyBorder, keyShadow, ThemePictures.backdrop(context, this, true))
+    colors().toPalette(
+        ThemePictures.backdrop(context, this, PictureTarget.KEYS), keyOpacity, keyRoundness, keyBorder, keyShadow,
+        ThemePictures.backdrop(context, this, PictureTarget.SMALL), ThemePictures.backdrop(context, this, PictureTarget.SECONDARY),
+    )

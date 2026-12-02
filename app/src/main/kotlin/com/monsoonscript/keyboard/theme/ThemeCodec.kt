@@ -42,6 +42,9 @@ object ThemeCodec {
             if (t.blurPanels != ThemeSpec.DEFAULT_PANEL_BLUR) m["bp"] = t.blurPanels
             if (!t.panelCropPortrait.isAuto) m["pp"] = t.panelCropPortrait.toMap()
             if (!t.panelCropLandscape.isAuto) m["pl"] = t.panelCropLandscape.toMap()
+            if (t.blurSecondary != ThemeSpec.DEFAULT_SECONDARY_BLUR) m["bs"] = t.blurSecondary
+            if (!t.secondaryCropPortrait.isAuto) m["sp"] = t.secondaryCropPortrait.toMap()
+            if (!t.secondaryCropLandscape.isAuto) m["sl"] = t.secondaryCropLandscape.toMap()
         }
         return m
     }
@@ -71,6 +74,8 @@ object ThemeCodec {
             ((m["bm"] as? Number)?.toInt() ?: 0).coerceIn(0, ThemeSpec.MAX_BLUR),
             ((m["bp"] as? Number)?.toInt() ?: ThemeSpec.DEFAULT_PANEL_BLUR).coerceIn(0, ThemeSpec.MAX_BLUR),
             PictureCrop.fromMap(m["pp"] as? Map<*, *>), PictureCrop.fromMap(m["pl"] as? Map<*, *>),
+            ((m["bs"] as? Number)?.toInt() ?: ThemeSpec.DEFAULT_SECONDARY_BLUR).coerceIn(0, ThemeSpec.MAX_BLUR),
+            PictureCrop.fromMap(m["sp"] as? Map<*, *>), PictureCrop.fromMap(m["sl"] as? Map<*, *>),
         )
     }
 

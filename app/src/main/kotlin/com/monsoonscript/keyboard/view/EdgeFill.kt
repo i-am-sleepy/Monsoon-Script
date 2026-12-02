@@ -9,10 +9,14 @@ import android.graphics.drawable.Drawable
  * The background of the whole keyboard window (L10 step 2c, D112): the theme's picture (or its plain color) over the area the keys do not cover: the bar at the bottom where
  * the phone draws its navigation buttons (the phone's own bar color is made see-through so this shows) and, with the window allowed under the camera cutout, the strip next to it.
  */
-class EdgeFill(private val palette: () -> KeyboardView.Palette?, private val landscape: () -> Boolean) : Drawable() {
+class EdgeFill(
+    private val palette: () -> KeyboardView.Palette?,
+    private val landscape: () -> Boolean,
+    private val mode: () -> Int,
+) : Drawable() {
     override fun draw(canvas: Canvas) {
         val pal = palette() ?: return
-        val b = pal.backdrop
+        val b = pal.backdropFor(mode()) // the bar at the bottom follows whichever look is showing: keys, secondary panel or small window
         val r = bounds
         if (r.isEmpty) return
         canvas.save()

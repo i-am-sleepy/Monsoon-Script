@@ -64,11 +64,13 @@ class ThemeEditActivity : ThemedActivity() {
         // the crop screen saves its own changes: take them over, so the next change here does not undo them
         val fresh = ThemeStore.find(this, spec.id)
         if (fresh != null && (fresh.cropPortrait != spec.cropPortrait || fresh.cropLandscape != spec.cropLandscape ||
-                fresh.panelCropPortrait != spec.panelCropPortrait || fresh.panelCropLandscape != spec.panelCropLandscape)
+                fresh.panelCropPortrait != spec.panelCropPortrait || fresh.panelCropLandscape != spec.panelCropLandscape ||
+                fresh.secondaryCropPortrait != spec.secondaryCropPortrait || fresh.secondaryCropLandscape != spec.secondaryCropLandscape)
         ) {
             spec = spec.copy(
                 cropPortrait = fresh.cropPortrait, cropLandscape = fresh.cropLandscape,
                 panelCropPortrait = fresh.panelCropPortrait, panelCropLandscape = fresh.panelCropLandscape,
+                secondaryCropPortrait = fresh.secondaryCropPortrait, secondaryCropLandscape = fresh.secondaryCropLandscape,
             )
             showPreview()
         }
@@ -148,6 +150,7 @@ class ThemeEditActivity : ThemedActivity() {
             page.content.add(valueSliderRow(getString(R.string.theme_pic_fade), 0, ThemeSpec.MAX_FADE, spec.pictureFade, percent) { v -> tweak(spec.copy(pictureFade = v)) })
             page.content.add(valueSliderRow(getString(R.string.theme_pic_keys), ThemeSpec.MIN_KEY_OPACITY, 100, spec.keyOpacity, percent) { v -> tweak(spec.copy(keyOpacity = v)) })
             page.content.add(valueSliderRow(getString(R.string.theme_pic_blur_keys), 0, ThemeSpec.MAX_BLUR, spec.blurMain, percent) { v -> tweak(spec.copy(blurMain = v)) })
+            page.content.add(valueSliderRow(getString(R.string.theme_pic_blur_secondary), 0, ThemeSpec.MAX_BLUR, spec.blurSecondary, percent) { v -> tweak(spec.copy(blurSecondary = v)) })
             page.content.add(valueSliderRow(getString(R.string.theme_pic_blur_panels), 0, ThemeSpec.MAX_BLUR, spec.blurPanels, percent) { v -> tweak(spec.copy(blurPanels = v)) })
             page.content.add(buttonRow(getString(R.string.theme_pic_remove), null) {
                 ThemePictures.delete(this@ThemeEditActivity, spec.picture)

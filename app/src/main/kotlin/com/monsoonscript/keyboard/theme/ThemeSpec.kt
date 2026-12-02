@@ -49,6 +49,10 @@ class ThemeSpec(
     /** Where the picture sits in the small windows (they can show another part than the keys), portrait / landscape. */
     val panelCropPortrait: PictureCrop = PictureCrop.AUTO,
     val panelCropLandscape: PictureCrop = PictureCrop.AUTO,
+    /** The same for the SECONDARY panels (the full emoji and clipboard panels): blur, and where the picture sits there. */
+    val blurSecondary: Int = DEFAULT_SECONDARY_BLUR,
+    val secondaryCropPortrait: PictureCrop = PictureCrop.AUTO,
+    val secondaryCropLandscape: PictureCrop = PictureCrop.AUTO,
 ) {
     val builtIn: Boolean get() = id.startsWith(BUILTIN_PREFIX)
 
@@ -111,12 +115,36 @@ class ThemeSpec(
         keyRoundness: Int = this.keyRoundness, keyBorder: Boolean = this.keyBorder, keyShadow: Boolean = this.keyShadow,
         blurMain: Int = this.blurMain, blurPanels: Int = this.blurPanels,
         panelCropPortrait: PictureCrop = this.panelCropPortrait, panelCropLandscape: PictureCrop = this.panelCropLandscape,
+        blurSecondary: Int = this.blurSecondary,
+        secondaryCropPortrait: PictureCrop = this.secondaryCropPortrait, secondaryCropLandscape: PictureCrop = this.secondaryCropLandscape,
     ): ThemeSpec = ThemeSpec(
         id, name, bg, key, special, accent, text, overrides, picture,
         pictureFade.coerceIn(0, MAX_FADE), keyOpacity.coerceIn(MIN_KEY_OPACITY, 100), cropPortrait, cropLandscape,
         keyRoundness.coerceIn(0, 100), keyBorder, keyShadow,
         blurMain.coerceIn(0, MAX_BLUR), blurPanels.coerceIn(0, MAX_BLUR), panelCropPortrait, panelCropLandscape,
+        blurSecondary.coerceIn(0, MAX_BLUR), secondaryCropPortrait, secondaryCropLandscape,
     )
+
+    /** The blur (0..[MAX_BLUR]) of one of the three looks of the picture. */
+    fun blurFor(target: PictureTarget): Int = when (target) {
+        PictureTarget.KEYS -> blurMain
+        PictureTarget.SECONDARY -> blurSecondary
+        PictureTarget.SMALL -> blurPanels
+    }
+
+    /** Where the picture sits for [target], with the phone upright or on its side. */
+    fun cropFor(target: PictureTarget, landscape: Boolean): PictureCrop = when (target) {
+        PictureTarget.KEYS -> if (landscape) cropLandscape else cropPortrait
+        PictureTarget.SECONDARY -> if (landscape) secondaryCropLandscape else secondaryCropPortrait
+        PictureTarget.SMALL -> if (landscape) panelCropLandscape else panelCropPortrait
+    }
+
+    /** This theme with the placement of [target] changed. */
+    fun withCrop(target: PictureTarget, landscape: Boolean, crop: PictureCrop): ThemeSpec = when (target) {
+        PictureTarget.KEYS -> if (landscape) copy(cropLandscape = crop) else copy(cropPortrait = crop)
+        PictureTarget.SECONDARY -> if (landscape) copy(secondaryCropLandscape = crop) else copy(secondaryCropPortrait = crop)
+        PictureTarget.SMALL -> if (landscape) copy(panelCropLandscape = crop) else copy(panelCropPortrait = crop)
+    }
 
     /** Colors that are hard to read together (D75: shown as a note, never blocked). */
     fun warnings(): List<Warning> {
@@ -142,6 +170,9 @@ class ThemeSpec(
         fun cornerDp(roundness: Int): Float = roundness.coerceIn(0, 100) * 8f / 30f
 
         const val MAX_BLUR = 100
+
+        /** The full emoji and clipboard panels start without blur (they look like the keys). */
+        const val DEFAULT_SECONDARY_BLUR = 0
 
         /** The small windows blur the picture by default (the owner's wish): it keeps the text on them readable. */
         const val DEFAULT_PANEL_BLUR = 60

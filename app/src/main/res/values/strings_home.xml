@@ -29,7 +29,7 @@
     <string name="theme_crop_row">Position and zoom</string>
     <string name="theme_crop_row_summary">Choose which part of the picture shows, for portrait and landscape</string>
     <string name="theme_crop_title">Position the picture</string>
-    <string name="theme_crop_note">Drag the picture to move it, pinch to zoom. The bright frame is your keyboard, the dimmed part is cut off. Portrait and landscape are set separately, and so are the main keyboard and the small windows (voice, emoji, clipboard): they can show different parts of the picture.</string>
+    <string name="theme_crop_note">Drag the picture to move it, pinch to zoom. The bright frame is your keyboard, the dimmed part is cut off. Portrait and landscape are set separately, and so are the three looks: main keyboard, secondary panels (full emoji and clipboard) and small windows (their search bar, voice typing). They can show different parts of the picture.</string>
     <string name="theme_crop_portrait">Portrait</string>
     <string name="theme_crop_landscape">Landscape</string>
     <string name="theme_crop_reset">Reset this to automatic</string>
@@ -73,7 +73,9 @@
     <string name="settings_cutout_summary">Paints the bar at the bottom and, when the phone is on its side, the strip next to the camera hole with your theme color or picture instead of black. Whether this works depends on your phone.</string>
     <string name="theme_pic_blur_keys">Blur behind the keys</string>
     <string name="theme_pic_blur_panels">Blur in small windows</string>
-    <string name="theme_pic_note2">Small windows are the search bars of the emoji and clipboard panels and the voice typing window. They have their own blur (on by default) and their own position (see Position and zoom). The normal emoji and clipboard panels look like the keyboard.</string>
+    <string name="theme_pic_blur_secondary">Blur in secondary panels</string>
+    <string name="theme_pic_note2">The picture has three looks, each with its own blur and its own position: the main keyboard; the secondary panels (the full emoji and clipboard panels that replace the keys); and the small windows (the search bar of those panels, voice typing and the password panel). Blur is on by default only for the small windows.</string>
     <string name="theme_crop_target_keys">Main keyboard</string>
     <string name="theme_crop_target_panels">Small windows</string>
+    <string name="theme_crop_target_secondary">Secondary panels</string>
 </resources>

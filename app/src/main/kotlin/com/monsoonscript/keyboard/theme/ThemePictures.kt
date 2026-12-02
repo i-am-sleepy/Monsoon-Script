@@ -131,10 +131,10 @@ object ThemePictures {
     /** The picture of [spec] itself (the original, unblurred), or null. */
     fun bitmap(context: Context, spec: ThemeSpec): Bitmap? = load(context, spec)?.second
 
-    /** [bitmap] as the keys ([panel] false) or the small windows ([panel] true) of [spec] show it: blurred by the theme's blur, or the original when there is none. */
-    fun shown(context: Context, spec: ThemeSpec, panel: Boolean): Bitmap? {
+    /** [bitmap] as [target] of [spec] shows it: blurred by that look's blur, or the original when there is none. */
+    fun shown(context: Context, spec: ThemeSpec, target: PictureTarget): Bitmap? {
         val (key, bitmap) = load(context, spec) ?: return null
-        return blurred(key, bitmap, if (panel) spec.blurPanels else spec.blurMain)
+        return blurred(key, bitmap, spec.blurFor(target))
     }
 
     /** The blurred small copy of [bitmap] (made once per picture and blur, kept in a small cache), or [bitmap] itself for no blur. */
@@ -164,16 +164,15 @@ object ThemePictures {
     }
 
     /**
-     * The backdrop to draw for [spec]: for the keys ([panel] false) or for the small windows (voice, emoji, clipboard), each with its own blur and placement; null when
-     * the theme has no picture (or the file is gone or damaged: then the plain background color is used).
+     * The backdrop to draw for [spec] in the look of [target] (keys, secondary panels, small windows), each with its own blur and placement; null when the theme has no
+     * picture (or the file is gone or damaged: then the plain background color is used).
      */
-    fun backdrop(context: Context, spec: ThemeSpec, panel: Boolean = false): Backdrop? {
+    fun backdrop(context: Context, spec: ThemeSpec, target: PictureTarget = PictureTarget.KEYS): Backdrop? {
         val (key, bitmap) = load(context, spec) ?: return null
-        val intensity = if (panel) spec.blurPanels else spec.blurMain
-        val radius = PictureBlur.radius(intensity)
+        val intensity = spec.blurFor(target)
         return Backdrop(
-            "$key|$radius", blurred(key, bitmap, intensity), veil(spec),
-            if (panel) spec.panelCropPortrait else spec.cropPortrait, if (panel) spec.panelCropLandscape else spec.cropLandscape,
+            "$key|${PictureBlur.radius(intensity)}", blurred(key, bitmap, intensity), veil(spec),
+            spec.cropFor(target, false), spec.cropFor(target, true),
         )
     }
 }

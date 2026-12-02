@@ -544,13 +544,13 @@ class ClipboardPanelView(
 
     // ---------------------------------------------------------------- drawing
 
-    /** The picture behind the panel: like the keys while browsing, the "small window" look (its own blur and placement) while typing into the search bar (D112). */
+    /** The picture behind the panel: its own SECONDARY look while browsing, the "small window" look while typing into the search bar (D112). */
     private fun paintBg(c: Canvas) {
-        if (searching) pal.paintPanelBackground(this, c) else pal.paintBackground(this, c)
+        if (searching) pal.paintPanelBackground(this, c) else pal.paintSecondaryBackground(this, c)
     }
 
     private fun eraseBg(c: Canvas, l: Float, t: Float, r: Float, b: Float) {
-        if (searching) pal.erasePanel(this, c, l, t, r, b, fillPaint) else pal.erase(this, c, l, t, r, b, fillPaint)
+        if (searching) pal.erasePanel(this, c, l, t, r, b, fillPaint) else pal.eraseSecondary(this, c, l, t, r, b, fillPaint)
     }
 
     override fun onDraw(canvas: Canvas) {

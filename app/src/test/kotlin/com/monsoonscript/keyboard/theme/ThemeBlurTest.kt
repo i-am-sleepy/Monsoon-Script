@@ -128,4 +128,69 @@ class ThemeBlurTest {
         assertEquals(40, c.blurMain)
         assertEquals(PictureCrop(130, 10, 90), c.panelCropPortrait)
     }
+
+    // ---- the third look: the secondary panels (full emoji / clipboard), D112
+
+    @Test
+    fun theSecondaryPanelsStartUnblurredAndAutomatic() {
+        val t = custom()
+        assertEquals(0, t.blurSecondary)
+        assertEquals(ThemeSpec.DEFAULT_SECONDARY_BLUR, t.blurSecondary)
+        assertTrue(t.secondaryCropPortrait.isAuto)
+        assertTrue(t.secondaryCropLandscape.isAuto)
+    }
+
+    @Test
+    fun theSecondaryLookRoundTripsAndIsNotWrittenWhenDefault() {
+        val plain = ThemeCodec.encodeList(listOf(custom()))
+        for (key in listOf("\"bs\"", "\"sp\"", "\"sl\"")) assertFalse(key, plain.contains(key))
+        val t = custom().copy(blurSecondary = 45, secondaryCropPortrait = PictureCrop(140, 30, 70), secondaryCropLandscape = PictureCrop(210, 80, 20))
+        val back = ThemeCodec.decodeList(ThemeCodec.encodeList(listOf(t))).single()
+        assertEquals(45, back.blurSecondary)
+        assertEquals(PictureCrop(140, 30, 70), back.secondaryCropPortrait)
+        assertEquals(PictureCrop(210, 80, 20), back.secondaryCropLandscape)
+        assertEquals(0, ThemeCodec.decodeList(ThemeCodec.encodeList(listOf(custom().copy(blurSecondary = 0)))).single().blurSecondary)
+        assertEquals(ThemeSpec.MAX_BLUR, custom().copy(blurSecondary = 700).blurSecondary)
+    }
+
+    @Test
+    fun everyLookHasItsOwnBlurAndPlacement() {
+        val t = custom().copy(blurMain = 10, blurSecondary = 20, blurPanels = 30)
+        assertEquals(10, t.blurFor(PictureTarget.KEYS))
+        assertEquals(20, t.blurFor(PictureTarget.SECONDARY))
+        assertEquals(30, t.blurFor(PictureTarget.SMALL))
+        var x = t
+        var n = 1
+        for (target in PictureTarget.values()) for (landscape in listOf(false, true)) {
+            x = x.withCrop(target, landscape, PictureCrop(100 + n * 10, n, 100 - n))
+            n++
+        }
+        n = 1
+        for (target in PictureTarget.values()) for (landscape in listOf(false, true)) {
+            assertEquals("$target $landscape", PictureCrop(100 + n * 10, n, 100 - n), x.cropFor(target, landscape))
+            n++
+        }
+        // changing one look leaves the others alone
+        val y = t.withCrop(PictureTarget.SECONDARY, true, PictureCrop(250, 5, 5))
+        assertTrue(y.cropFor(PictureTarget.KEYS, true).isAuto)
+        assertTrue(y.cropFor(PictureTarget.SMALL, true).isAuto)
+        assertEquals(PictureCrop(250, 5, 5), y.cropFor(PictureTarget.SECONDARY, true))
+    }
+
+    @Test
+    fun copyingAThemeKeepsTheSecondaryLook() {
+        val t = custom().copy(blurSecondary = 33, secondaryCropPortrait = PictureCrop(160, 11, 22))
+        val c = t.copy(name = "Other")
+        assertEquals(33, c.blurSecondary)
+        assertEquals(PictureCrop(160, 11, 22), c.secondaryCropPortrait)
+    }
+
+    @Test
+    fun theBottomBarMakesTheFrameATadTaller() {
+        val plain = PictureMath.keyboardAspect(false, 360f, 100, 4)
+        val withBar = PictureMath.keyboardAspect(false, 360f, 100, 4, 40f)
+        assertTrue(withBar < plain)
+        assertEquals(plain, PictureMath.keyboardAspect(false, 360f, 100, 4, 0f), 0.0001f)
+    }
 }
+
