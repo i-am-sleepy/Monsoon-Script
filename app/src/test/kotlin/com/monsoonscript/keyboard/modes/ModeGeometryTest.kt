@@ -33,18 +33,30 @@ class ModeGeometryTest {
         assertEquals(1f, ModeGeometry.minScale(600, density), 0f) // a tiny screen: no room to shrink
     }
 
-    @Test fun resizeFollowsTheFingerAndStaysInRange() {
-        assertEquals(0.9f, ModeGeometry.scaleAfterResize(864, 108f, 1080, density), 0.001f)
-        assertEquals(1f, ModeGeometry.scaleAfterResize(864, 900f, 1080, density), 0f)
-        assertEquals(ModeGeometry.minScale(1080, density), ModeGeometry.scaleAfterResize(864, -900f, 1080, density), 0f)
+    @Test fun aDraggedCornerFollowsTheFingerOnTheBiggerWish() {
+        // 864 px wide card (scale .8), 600 px tall: 750 px of height per unit of scale
+        assertEquals(0.9f, ModeGeometry.cornerScale(972f, 100f, 750f, 1080, density), 0.001f) // the width wants .9, the height only .13
+        assertEquals(0.9f, ModeGeometry.cornerScale(100f, 675f, 750f, 1080, density), 0.001f) // the height wants .9
+        assertEquals(1f, ModeGeometry.cornerScale(5000f, 5000f, 750f, 1080, density), 0f)
+        assertEquals(ModeGeometry.minScale(1080, density), ModeGeometry.cornerScale(-50f, -50f, 750f, 1080, density), 0f) // finger across the anchor: smallest
     }
 
-    @Test fun releasingNearAnEdgeDocksToIt() {
-        assertEquals(0f, ModeGeometry.snapX(40, 1000, 800, 72), 0f)
-        assertEquals(1f, ModeGeometry.snapX(150, 1000, 800, 72), 0f) // 200 free, 50 left of it
-        val mid = ModeGeometry.snapX(100, 1000, 800, 72)
-        assertTrue(mid > 0f && mid < 1f)
-        assertEquals(0.5f, mid, 0f)
+    @Test fun aDropNearAnEdgeOrTheMiddleSnapsAndSaysSo() {
+        val s = ModeGeometry.snap(20, 400, 800, 600, 1080, 2000, 60) // 280 free wide: edges 0 and 280, middle 140
+        assertEquals(0, s.left)
+        assertTrue(s.x)
+        assertEquals(400, s.top)
+        assertTrue(!s.y)
+        val mid = ModeGeometry.snap(150, 1390, 800, 600, 1080, 2000, 60) // 1400 free high: the bottom is 1400
+        assertEquals(140, mid.left)
+        assertTrue(mid.x)
+        assertEquals(1400, mid.top)
+        assertTrue(mid.y)
+        val none = ModeGeometry.snap(70, 700, 800, 600, 1080, 2000, 60)
+        assertTrue(!none.x && !none.y)
+        assertEquals(70, none.left)
+        assertEquals(700, none.top)
+        assertTrue(!ModeGeometry.snap(0, 0, 1080, 600, 1080, 2000, 60).x) // as wide as the room: nothing to snap sideways
     }
 
     @Test fun savedModesComeBackAndUnknownOnesFallBackToNormal() {

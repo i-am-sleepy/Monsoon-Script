@@ -7,12 +7,15 @@ import android.graphics.Outline
 import android.graphics.Paint
 import android.graphics.Rect
 import android.graphics.RectF
+import android.os.SystemClock
+import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewConfiguration
 import android.view.ViewGroup
 import android.view.ViewOutlineProvider
 import android.view.WindowInsets
+import android.view.animation.DecelerateInterpolator
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import com.monsoonscript.keyboard.modes.KeyboardMode
@@ -23,11 +26,15 @@ import kotlin.math.min
 import kotlin.math.roundToInt
 
 /**
- * The top view of the keyboard window (L14, D116). It holds the keyboard ([setContent]) and lays it out for the current [KeyboardMode]:
+ * The top view of the keyboard window (L14, D116, D117). It holds the keyboard ([setContent]) and lays it out for the current [KeyboardMode]:
  *  - NORMAL: the keyboard fills the width, exactly as before.
  *  - ONE-HANDED left / right: the keyboard takes 80% of the width on one side, a side column with two buttons (full keyboard, other side) fills the rest.
  *  - FLOATING: this view becomes as tall as the window may be, the keyboard sits in a rounded card anywhere inside it, with a bar on top (drag, dock left / right,
- *    close) and a resize handle at the bottom corner. The IME service tells Android that only the card is touchable ([touchRect]), so the app behind stays usable.
+ *    close) and a resize grip at every corner. The IME service tells Android that only the card is touchable ([touchState]), so the app behind stays usable.
+ *
+ * How floating feels: dragging moves the card with a plain translation (no layout per touch event) and shows a preview of where it will land when it is close to an
+ * edge or the middle; letting go slides it there. Resizing works like the corner of a window: the opposite corner stays put and the dragged corner follows the finger.
+ * While a finger is down (and a moment after) the whole window takes touches, so the system is not asked to move the touchable region on every frame.
  */
 class ModeHost(context: Context, private val palette: () -> KeyboardView.Palette?) : FrameLayout(context) {
 
@@ -47,7 +54,7 @@ class ModeHost(context: Context, private val palette: () -> KeyboardView.Palette
     private val density = resources.displayMetrics.density
     private fun dp(v: Float) = v * density
     private val slop = ViewConfiguration.get(context).scaledTouchSlop
-    private val arrowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+    private val line = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
         strokeCap = Paint.Cap.ROUND
         strokeJoin = Paint.Join.ROUND
@@ -69,18 +76,34 @@ class ModeHost(context: Context, private val palette: () -> KeyboardView.Palette
     private var bottomInset = 0
     private var heightCap = 0 // the window turned out smaller than asked (see checkWindow): never ask for more
     private var corrections = 0
-    private var handleOnLeft = false
+
+    // what a finger is doing to the floating card
+    private var gestureActive = false // a finger is dragging or resizing
+    private var interactUntil = 0L // a slide or the entry animation runs until then
+    private var resizeCorner = -1 // CORNER_*, or -1
+    private var resizeAnchorX = 0 // the corner opposite to the dragged one, in this view's pixels
+    private var resizeAnchorY = 0
+    private var resizeHostX = 0 // where this view is on the screen, to turn finger positions into its pixels
+    private var resizeHostY = 0
+    private var resizeHeightPerScale = 1f
+    private var dragLeft0 = 0
+    private var dragTop0 = 0
+    private var slideTarget: IntArray? = null // where the card is sliding to (left, top), until it arrives
+    private val ghost = RectF() // the preview of where a drop lands
+    private var ghostOn = false
+    private val refreshInsets = Runnable { requestLayout() }
 
     private val card = Card(context)
+    private val column = LinearLayout(context)
     private val bar = FloatBar(context)
     private val footer: View = object : View(context) {
         override fun onDraw(c: Canvas) {
             palette()?.let { c.drawColor(it.special) }
         }
     }
+    private val corners = Array(4) { CornerHandle(context, it) }
     private val sideBox = CutoutRoot(context, palette)
     private val side = SideColumn(context)
-    private val handle = ResizeHandle(context)
 
     /** True while the one-handed side box should draw the window-aligned picture like the keys (the IME sets it with the keys' column). */
     var windowAligned: Boolean
@@ -90,26 +113,30 @@ class ModeHost(context: Context, private val palette: () -> KeyboardView.Palette
         }
 
     init {
-        clipChildren = false
-        clipToPadding = false
-        card.orientation = LinearLayout.VERTICAL
-        card.addView(bar, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(BAR_DP).toInt()))
-        card.addView(footer, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(FOOTER_DP).toInt()))
+        // NOT clipChildren = false: the side box paints a window-sized picture, which must stay inside the box (D117, the blank one-handed keyboard)
+        column.orientation = LinearLayout.VERTICAL
+        column.addView(bar, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(BAR_DP).toInt()))
+        column.addView(footer, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(FOOTER_DP).toInt()))
+        card.addView(column, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        val gravities = intArrayOf(Gravity.TOP or Gravity.LEFT, Gravity.TOP or Gravity.RIGHT, Gravity.BOTTOM or Gravity.LEFT, Gravity.BOTTOM or Gravity.RIGHT)
+        for (i in corners.indices) {
+            val hh = if (i < 2) BAR_DP else FOOTER_DP + 8f
+            card.addView(corners[i], FrameLayout.LayoutParams(dp(CORNER_W_DP).toInt(), dp(hh).toInt(), gravities[i]))
+            corners[i].visibility = GONE
+        }
         sideBox.addView(side, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         addView(card, LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         addView(sideBox, LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-        addView(handle, LayoutParams(dp(HANDLE_W_DP).toInt(), dp(HANDLE_H_DP).toInt()))
         bar.visibility = GONE
         footer.visibility = GONE
         sideBox.visibility = GONE
-        handle.visibility = GONE
     }
 
     /** The theme changed: every part of the host repaints with the new colors. */
     fun refresh() {
         bar.invalidate()
         footer.invalidate()
-        handle.invalidate()
+        for (c in corners) c.invalidate()
         side.invalidate()
         card.invalidate()
         sideBox.invalidate()
@@ -117,7 +144,7 @@ class ModeHost(context: Context, private val palette: () -> KeyboardView.Palette
 
     /** The keyboard (keys, panels, autofill bar) goes between the floating bar and the footer. */
     fun setContent(v: View) {
-        card.addView(v, 1, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        column.addView(v, 1, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
     }
 
     fun setFloat(scale: Float, x: Float, y: Float) {
@@ -127,16 +154,35 @@ class ModeHost(context: Context, private val palette: () -> KeyboardView.Palette
         requestLayout()
     }
 
-    fun setMode(m: KeyboardMode) {
+    /** Switch to [m]; [animate] lets the floating card fade and grow in instead of appearing at once. */
+    fun setMode(m: KeyboardMode, animate: Boolean = false) {
         if (m == mode) return
+        abortGestures()
+        settle()
+        card.animate().cancel()
+        card.alpha = 1f
+        card.scaleX = 1f
+        card.scaleY = 1f
+        card.translationX = 0f
+        card.translationY = 0f
+        gestureActive = false
+        resizeCorner = -1
+        ghostOn = false
         mode = m
         val floating = m == KeyboardMode.FLOATING
         bar.visibility = if (floating) VISIBLE else GONE
         footer.visibility = if (floating) VISIBLE else GONE
-        handle.visibility = if (floating) VISIBLE else GONE
+        for (c in corners) c.visibility = if (floating) VISIBLE else GONE
         sideBox.visibility = if (m.isOneHanded) VISIBLE else GONE
         card.floating = floating
         corrections = 0
+        if (floating && animate) {
+            card.alpha = 0f
+            card.scaleX = 0.94f
+            card.scaleY = 0.94f
+            holdTouches(ENTRY_MS)
+            card.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(ENTRY_MS).setInterpolator(DecelerateInterpolator()).start()
+        }
         requestLayout()
         invalidate()
     }
@@ -162,6 +208,29 @@ class ModeHost(context: Context, private val palette: () -> KeyboardView.Palette
         return super.onApplyWindowInsets(insets)
     }
 
+    override fun onDetachedFromWindow() {
+        abortGestures()
+        settle()
+        removeCallbacks(refreshInsets)
+        super.onDetachedFromWindow()
+    }
+
+    /** The keyboard was hidden while a finger was still on the card: finish what it was doing, so the window never stays "fully touchable". */
+    override fun onWindowVisibilityChanged(visibility: Int) {
+        super.onWindowVisibilityChanged(visibility)
+        if (visibility != VISIBLE) abortGestures()
+    }
+
+    private fun abortGestures() {
+        if (resizeCorner >= 0) {
+            endResize()
+        } else if (gestureActive) {
+            gestureActive = false
+            ghostOn = false
+            commit(card.left + card.translationX.roundToInt(), card.top + card.translationY.roundToInt())
+        }
+    }
+
     // ------------------------------------------------------------------ layout
 
     private fun displayHeight(): Int = resources.displayMetrics.heightPixels
@@ -177,7 +246,6 @@ class ModeHost(context: Context, private val palette: () -> KeyboardView.Palette
                 if (heightCap in 1 until avail) avail = heightCap
                 val cardW = (total * ModeGeometry.clampScale(scale, total, density)).roundToInt()
                 card.measure(MeasureSpec.makeMeasureSpec(cardW, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(max(1, avail - topInset - bottomInset), MeasureSpec.AT_MOST))
-                handle.measure(MeasureSpec.makeMeasureSpec(dp(HANDLE_W_DP).toInt(), MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(dp(HANDLE_H_DP).toInt(), MeasureSpec.EXACTLY))
                 setMeasuredDimension(total, avail)
             }
             mode.isOneHanded -> {
@@ -202,16 +270,22 @@ class ModeHost(context: Context, private val palette: () -> KeyboardView.Palette
                 val cw = card.measuredWidth
                 val ch = card.measuredHeight
                 val room = max(0, h - topInset - bottomInset)
-                val left = ModeGeometry.place(fx, total, cw)
-                val top = topInset + ModeGeometry.place(fy, room, ch)
+                var left: Int
+                var top: Int
+                if (resizeCorner >= 0) { // a corner is being dragged: the opposite corner stays where it was
+                    left = if (resizeCorner == CORNER_TL || resizeCorner == CORNER_BL) resizeAnchorX - cw else resizeAnchorX
+                    top = if (resizeCorner == CORNER_TL || resizeCorner == CORNER_TR) resizeAnchorY - ch else resizeAnchorY
+                    left = left.coerceIn(0, max(0, total - cw))
+                    top = top.coerceIn(topInset, topInset + max(0, room - ch))
+                } else {
+                    left = ModeGeometry.place(fx, total, cw)
+                    top = topInset + ModeGeometry.place(fy, room, ch)
+                }
                 card.layout(left, top, left + cw, top + ch)
-                handleOnLeft = left + cw / 2 > total / 2 // the handle sits at the corner away from the screen edge the keyboard leans on
-                val hw = handle.measuredWidth
-                val hh = handle.measuredHeight
-                val hl = if (handleOnLeft) left else left + cw - hw
-                handle.layout(hl, top + ch - hh, hl + hw, top + ch)
-                removeCallbacks(checkWindow)
-                postDelayed(checkWindow, 400)
+                if (!gestureActive) {
+                    removeCallbacks(checkWindow)
+                    postDelayed(checkWindow, 400)
+                }
             }
             mode.isOneHanded -> {
                 val kbW = card.measuredWidth
@@ -228,12 +302,38 @@ class ModeHost(context: Context, private val palette: () -> KeyboardView.Palette
         }
     }
 
+    /** The side box paints a window-sized picture: whatever the view system does, it must not leave the box. */
+    override fun drawChild(canvas: Canvas, child: View, drawingTime: Long): Boolean {
+        if (child !== sideBox) return super.drawChild(canvas, child, drawingTime)
+        canvas.save()
+        canvas.clipRect(child.left, child.top, child.right, child.bottom)
+        val r = super.drawChild(canvas, child, drawingTime)
+        canvas.restore()
+        return r
+    }
+
+    /** The preview of where a dropped card lands, under the card. */
+    override fun dispatchDraw(canvas: Canvas) {
+        if (ghostOn && mode == KeyboardMode.FLOATING) {
+            val p = palette()
+            val accent = p?.accent ?: 0xFF4488FF.toInt()
+            val radius = dp(CARD_RADIUS_DP)
+            fill.color = (accent and 0x00FFFFFF) or 0x30000000
+            canvas.drawRoundRect(ghost, radius, radius, fill)
+            line.color = (accent and 0x00FFFFFF) or 0xE0000000.toInt()
+            line.strokeWidth = dp(2f)
+            tmp.set(ghost.left + dp(1f), ghost.top + dp(1f), ghost.right - dp(1f), ghost.bottom - dp(1f))
+            canvas.drawRoundRect(tmp, radius, radius, line)
+        }
+        super.dispatchDraw(canvas)
+    }
+
     /**
      * Safety net: the window may be smaller than the room this view asked for (the system clamps it). Then the lower part of the card would be cut off, so the next
      * layout asks for what the window really has. At most three corrections, so it can never loop.
      */
     private val checkWindow = Runnable {
-        if (mode != KeyboardMode.FLOATING || corrections >= 3) return@Runnable
+        if (mode != KeyboardMode.FLOATING || corrections >= 3 || gestureActive) return@Runnable
         val real = rootView.height
         if (real in 1 until measuredHeight - 2) {
             heightCap = real
@@ -242,66 +342,164 @@ class ModeHost(context: Context, private val palette: () -> KeyboardView.Palette
         }
     }
 
-    /** The part of the window that should receive touches while floating (window coordinates): the card. False = the whole window as usual. */
-    fun touchRect(out: Rect): Boolean {
-        if (mode != KeyboardMode.FLOATING || card.width <= 0 || card.height <= 0) return false
+    // ------------------------------------------------------------------ touchable region
+
+    /** What the IME service tells Android about touches for this window: [TOUCH_DEFAULT] = as usual, [TOUCH_REGION] = only [out], [TOUCH_FRAME] = the whole window. */
+    fun touchState(out: Rect): Int {
+        if (mode != KeyboardMode.FLOATING || card.width <= 0 || card.height <= 0) return TOUCH_DEFAULT
+        if (gestureActive || SystemClock.uptimeMillis() < interactUntil) return TOUCH_FRAME // no moving of the region on every frame while a finger moves the card
         val at = IntArray(2)
         card.getLocationInWindow(at)
         out.set(at[0], at[1], at[0] + card.width, at[1] + card.height)
-        return true
+        return TOUCH_REGION
+    }
+
+    /** The whole window takes touches for [ms] (an animation runs); afterwards the region is worked out again. */
+    private fun holdTouches(ms: Long) {
+        interactUntil = max(interactUntil, SystemClock.uptimeMillis() + ms + 40)
+        removeCallbacks(refreshInsets)
+        postDelayed(refreshInsets, ms + 90)
+        requestLayout()
     }
 
     private fun isLandscape() = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
 
     fun landscape(): Boolean = isLandscape()
 
-    // ------------------------------------------------------------------ floating actions
+    // ------------------------------------------------------------------ floating: moving
 
-    private var dragStartLeft = 0
-    private var dragStartTop = 0
+    private fun roomH(): Int = max(0, height - topInset - bottomInset)
 
     private fun beginDrag() {
-        dragStartLeft = card.left
-        dragStartTop = card.top
+        settle()
+        gestureActive = true
+        dragLeft0 = card.left
+        dragTop0 = card.top
+        requestLayout() // the system hears that the whole window takes touches now
     }
 
-    /** Move the card by ([dx], [dy]) pixels from where the drag began. */
+    /** Move the card by ([dx], [dy]) pixels from where the drag began: a translation only, so nothing is laid out again. Shows where a drop would land. */
     private fun dragBy(dx: Float, dy: Float) {
         val total = width
         val cw = card.width
         val ch = card.height
-        val room = max(0, height - topInset - bottomInset)
-        val left = (dragStartLeft + dx).roundToInt().coerceIn(0, max(0, total - cw))
-        val top = (dragStartTop + dy).roundToInt().coerceIn(topInset, topInset + max(0, room - ch))
-        fx = ModeGeometry.fractionOf(left, total, cw, fx)
-        fy = ModeGeometry.fractionOf(top - topInset, room, ch, fy)
-        requestLayout()
+        val left = (dragLeft0 + dx).coerceIn(0f, max(0, total - cw).toFloat())
+        val top = (dragTop0 + dy).coerceIn(topInset.toFloat(), (topInset + max(0, roomH() - ch)).toFloat())
+        card.translationX = left - card.left
+        card.translationY = top - card.top
+        val snap = ModeGeometry.snap(left.roundToInt(), (top - topInset).roundToInt(), cw, ch, total, roomH(), dp(SNAP_DP).toInt())
+        val on = snap.x || snap.y
+        if (on) {
+            ghost.set(snap.left.toFloat(), (snap.top + topInset).toFloat(), (snap.left + cw).toFloat(), (snap.top + topInset + ch).toFloat())
+        }
+        if (on != ghostOn || on) {
+            ghostOn = on
+            invalidate()
+        }
     }
 
     private fun endDrag() {
-        val total = width
+        if (!gestureActive) return
         val cw = card.width
-        val left = ModeGeometry.place(fx, total, cw)
-        fx = ModeGeometry.snapX(left, total, cw, dp(SNAP_DP).toInt()) // close to an edge = docked to it
+        val ch = card.height
+        val left = card.left + card.translationX.roundToInt()
+        val top = card.top + card.translationY.roundToInt()
+        val snap = ModeGeometry.snap(left, top - topInset, cw, ch, width, roomH(), dp(SNAP_DP).toInt())
+        gestureActive = false
+        ghostOn = false
+        invalidate()
+        slideTo(snap.left, snap.top + topInset)
+    }
+
+    /** Slide the card to ([left], [top]) in this view's pixels, then keep that as its place. */
+    private fun slideTo(left: Int, top: Int) {
+        settle()
+        val dx = left - card.left
+        val dy = top - card.top
+        if (dx == 0 && dy == 0 && card.translationX == 0f && card.translationY == 0f) {
+            commit(left, top)
+            return
+        }
+        slideTarget = intArrayOf(left, top)
+        holdTouches(SLIDE_MS)
+        card.animate().translationX(dx.toFloat()).translationY(dy.toFloat()).setDuration(SLIDE_MS).setInterpolator(DecelerateInterpolator())
+            .withEndAction { settle() }.start()
+    }
+
+    /** Finish a slide at once (a new touch, a mode change): the card jumps to where it was going. */
+    private fun settle() {
+        val t = slideTarget ?: return
+        slideTarget = null
+        card.animate().cancel()
+        commit(t[0], t[1])
+    }
+
+    private fun commit(left: Int, top: Int) {
+        card.translationX = 0f
+        card.translationY = 0f
+        val cw = card.width
+        val ch = card.height
+        fx = ModeGeometry.fractionOf(left, width, cw, fx)
+        fy = ModeGeometry.fractionOf(top - topInset, roomH(), ch, fy)
         requestLayout()
         listener?.onFloatSaved(scale, fx, fy)
     }
 
     private fun dock(right: Boolean) {
-        fx = if (right) 1f else 0f
+        val cw = card.width
+        slideTo(if (right) max(0, width - cw) else 0, card.top)
+    }
+
+    // ------------------------------------------------------------------ floating: resizing
+
+    private fun beginResize(corner: Int, rawX: Float, rawY: Float) {
+        settle()
+        gestureActive = true
+        resizeCorner = corner
+        val at = IntArray(2)
+        getLocationOnScreen(at)
+        resizeHostX = at[0]
+        resizeHostY = at[1]
+        resizeAnchorX = if (corner == CORNER_TL || corner == CORNER_BL) card.right else card.left
+        resizeAnchorY = if (corner == CORNER_TL || corner == CORNER_TR) card.bottom else card.top
+        resizeHeightPerScale = card.height / max(0.01f, scale)
         requestLayout()
-        listener?.onFloatSaved(scale, fx, fy)
+    }
+
+    /** The finger is at ([rawX], [rawY]): the keyboard grows or shrinks so that the dragged corner follows it. */
+    private fun resizeTo(rawX: Float, rawY: Float) {
+        val corner = resizeCorner
+        if (corner < 0) return
+        val x = rawX - resizeHostX
+        val y = rawY - resizeHostY
+        val dx = if (corner == CORNER_TL || corner == CORNER_BL) resizeAnchorX - x else x - resizeAnchorX
+        val dy = if (corner == CORNER_TL || corner == CORNER_TR) resizeAnchorY - y else y - resizeAnchorY
+        val s = ModeGeometry.cornerScale(dx, dy, resizeHeightPerScale, width, density)
+        if (s != scale) {
+            scale = s
+            listener?.onScaleLive(s)
+            requestLayout()
+        }
+    }
+
+    private fun endResize() {
+        if (resizeCorner < 0) return
+        val left = card.left
+        val top = card.top
+        resizeCorner = -1
+        gestureActive = false
+        commit(left, top)
     }
 
     // ------------------------------------------------------------------ parts
 
-    /** The rounded frame of the floating keyboard. In the other modes it is an invisible column. */
-    private inner class Card(context: Context) : LinearLayout(context) {
+    /** The rounded frame of the floating keyboard. In the other modes it is an invisible container. */
+    private inner class Card(context: Context) : FrameLayout(context) {
         private val border = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.STROKE
             strokeWidth = dp(1f)
         }
-        private val round = dp(14f)
+        private val round = dp(CARD_RADIUS_DP)
         private val roundOutline = object : ViewOutlineProvider() {
             override fun getOutline(view: View, outline: Outline) {
                 outline.setRoundRect(0, 0, view.width, view.height, round)
@@ -315,7 +513,7 @@ class ModeHost(context: Context, private val palette: () -> KeyboardView.Palette
                 if (v) {
                     outlineProvider = roundOutline
                     clipToOutline = true
-                    elevation = dp(10f)
+                    elevation = dp(12f)
                 } else {
                     clipToOutline = false
                     elevation = 0f
@@ -338,7 +536,7 @@ class ModeHost(context: Context, private val palette: () -> KeyboardView.Palette
 
     /** Draws an arrow from ([x1], [y1]) to ([x2], [y2]) with a head at the end. */
     private fun arrow(c: Canvas, x1: Float, y1: Float, x2: Float, y2: Float, head: Float) {
-        c.drawLine(x1, y1, x2, y2, arrowPaint)
+        c.drawLine(x1, y1, x2, y2, line)
         val dx = x2 - x1
         val dy = y2 - y1
         val len = Math.sqrt((dx * dx + dy * dy).toDouble()).toFloat()
@@ -346,25 +544,26 @@ class ModeHost(context: Context, private val palette: () -> KeyboardView.Palette
         val ux = dx / len
         val uy = dy / len
         // two short lines back from the tip, 35 degrees either side (cos 35 = .82, sin 35 = .57)
-        c.drawLine(x2, y2, x2 - head * (ux * .82f - uy * .57f), y2 - head * (uy * .82f + ux * .57f), arrowPaint)
-        c.drawLine(x2, y2, x2 - head * (ux * .82f + uy * .57f), y2 - head * (uy * .82f - ux * .57f), arrowPaint)
+        c.drawLine(x2, y2, x2 - head * (ux * .82f - uy * .57f), y2 - head * (uy * .82f + ux * .57f), line)
+        c.drawLine(x2, y2, x2 - head * (ux * .82f + uy * .57f), y2 - head * (uy * .82f - ux * .57f), line)
     }
 
     /**
-     * The bar on top of the floating keyboard: close (back to the full keyboard) and dock-left at the left, a grip in the middle, dock-right at the right.
-     * Touching anywhere on it and moving drags the whole keyboard.
+     * The bar on top of the floating keyboard: close (back to the full keyboard) and dock-left next to the left corner, dock-right next to the right corner, a grip in
+     * the middle. Touching anywhere else on it and moving drags the whole keyboard.
      */
     private inner class FloatBar(context: Context) : View(context) {
-        private val btnW = dp(40f)
+        private val margin = dp(CORNER_W_DP) // the corner grips sit over the ends of the bar
+        private val btnW = dp(34f)
         private var down = -1 // button under the first touch: 0 close, 1 dock left, 2 dock right, -1 none / the grip
         private var downX = 0f
         private var downY = 0f
         private var dragging = false
 
         private fun buttonAt(x: Float): Int = when {
-            x < btnW -> 0
-            x < btnW * 2 -> 1
-            x > width - btnW -> 2
+            x >= margin && x < margin + btnW -> 0
+            x >= margin + btnW && x < margin + btnW * 2 -> 1
+            x >= width - margin - btnW && x < width - margin -> 2
             else -> -1
         }
 
@@ -372,40 +571,44 @@ class ModeHost(context: Context, private val palette: () -> KeyboardView.Palette
             val p = palette() ?: return
             c.drawColor(p.special)
             val cy = height / 2f
-            val gw = dp(36f)
+            // the grip to drag by
             fill.color = p.textMuted
-            tmp.set(width / 2f - gw / 2, cy - dp(2f), width / 2f + gw / 2, cy + dp(2f))
-            c.drawRoundRect(tmp, dp(2f), dp(2f), fill)
-            arrowPaint.color = p.text
+            tmp.set(width / 2f - dp(22f), cy - dp(2.5f), width / 2f + dp(22f), cy + dp(2.5f))
+            c.drawRoundRect(tmp, dp(2.5f), dp(2.5f), fill)
+            line.color = p.text
+            line.strokeWidth = dp(2f)
             val q = dp(5f)
             // close: a cross
-            val x0 = btnW / 2
-            c.drawLine(x0 - q, cy - q, x0 + q, cy + q, arrowPaint)
-            c.drawLine(x0 - q, cy + q, x0 + q, cy - q, arrowPaint)
+            val x0 = margin + btnW / 2
+            c.drawLine(x0 - q, cy - q, x0 + q, cy + q, line)
+            c.drawLine(x0 - q, cy + q, x0 + q, cy - q, line)
             // dock left: an arrow into a wall at the left
-            val x1 = btnW * 1.5f
-            c.drawLine(x1 - q - dp(2f), cy - q, x1 - q - dp(2f), cy + q, arrowPaint)
+            val x1 = margin + btnW * 1.5f
+            c.drawLine(x1 - q - dp(2f), cy - q, x1 - q - dp(2f), cy + q, line)
             arrow(c, x1 + q, cy, x1 - q + dp(1f), cy, dp(4f))
-            // dock right: the mirror image at the right end
-            val x2 = width - btnW / 2
-            c.drawLine(x2 + q + dp(2f), cy - q, x2 + q + dp(2f), cy + q, arrowPaint)
+            // dock right: the mirror image
+            val x2 = width - margin - btnW / 2
+            c.drawLine(x2 + q + dp(2f), cy - q, x2 + q + dp(2f), cy + q, line)
             arrow(c, x2 - q, cy, x2 + q - dp(1f), cy, dp(4f))
         }
 
         override fun onTouchEvent(e: MotionEvent): Boolean {
             when (e.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
+                    settle()
                     down = buttonAt(e.x)
                     downX = e.rawX
                     downY = e.rawY
                     dragging = false
-                    beginDrag()
                     parent?.requestDisallowInterceptTouchEvent(true)
                 }
                 MotionEvent.ACTION_MOVE -> {
                     val dx = e.rawX - downX
                     val dy = e.rawY - downY
-                    if (!dragging && (abs(dx) > slop || abs(dy) > slop)) dragging = true
+                    if (!dragging && (abs(dx) > slop || abs(dy) > slop)) {
+                        dragging = true
+                        beginDrag()
+                    }
                     if (dragging) dragBy(dx, dy)
                 }
                 MotionEvent.ACTION_UP -> {
@@ -420,60 +623,49 @@ class ModeHost(context: Context, private val palette: () -> KeyboardView.Palette
                     }
                     dragging = false
                 }
-                MotionEvent.ACTION_CANCEL -> if (dragging) endDrag()
+                MotionEvent.ACTION_CANCEL -> {
+                    if (dragging) endDrag()
+                    dragging = false
+                }
             }
             return true
         }
     }
 
-    /** The grip at the bottom corner: drag it to make the floating keyboard bigger or smaller. */
-    private inner class ResizeHandle(context: Context) : View(context) {
-        private var downX = 0f
-        private var startW = 0
-        private var startLeft = 0
-        private var startRight = 0
+    /** One grip in a corner of the floating keyboard: drag it like the corner of a window. */
+    private inner class CornerHandle(context: Context, private val corner: Int) : View(context) {
+        private var pressed = false
 
         override fun onDraw(c: Canvas) {
             val p = palette() ?: return
-            arrowPaint.color = p.textMuted
-            arrowPaint.strokeWidth = dp(1.6f)
-            // three short diagonal lines in the outer bottom corner
+            line.color = if (pressed) p.accent else (p.textMuted and 0x00FFFFFF) or 0xCC000000.toInt()
+            line.strokeWidth = dp(2.4f)
             val m = dp(6f)
-            for (i in 0 until 3) {
-                val d = dp(5f) * (i + 1)
-                if (handleOnLeft) {
-                    c.drawLine(m, height - m - d, m + d, height - m, arrowPaint)
-                } else {
-                    c.drawLine(width - m, height - m - d, width - m - d, height - m, arrowPaint)
-                }
-            }
-            arrowPaint.strokeWidth = dp(2f)
+            val len = dp(11f)
+            val left = corner == CORNER_TL || corner == CORNER_BL
+            val top = corner == CORNER_TL || corner == CORNER_TR
+            val x = if (left) m else width - m
+            val y = if (top) m else height - m
+            val sx = if (left) len else -len
+            val sy = if (top) len else -len
+            c.drawLine(x, y, x + sx, y, line) // two short strokes that make the corner of a frame
+            c.drawLine(x, y, x, y + sy, line)
         }
 
         override fun onTouchEvent(e: MotionEvent): Boolean {
             when (e.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
-                    downX = e.rawX
-                    startW = card.width
-                    startLeft = card.left
-                    startRight = card.right
+                    pressed = true
+                    invalidate()
                     parent?.requestDisallowInterceptTouchEvent(true)
+                    beginResize(corner, e.rawX, e.rawY)
                 }
-                MotionEvent.ACTION_MOVE -> {
-                    val total = this@ModeHost.width
-                    val dx = e.rawX - downX
-                    val delta = if (handleOnLeft) -dx else dx
-                    val s = ModeGeometry.scaleAfterResize(startW, delta, total, density)
-                    if (s != scale) {
-                        scale = s
-                        val newW = (total * s).roundToInt()
-                        val newLeft = if (handleOnLeft) startRight - newW else startLeft
-                        fx = ModeGeometry.fractionOf(newLeft, total, newW, fx)
-                        listener?.onScaleLive(s)
-                        requestLayout()
-                    }
+                MotionEvent.ACTION_MOVE -> resizeTo(e.rawX, e.rawY)
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                    pressed = false
+                    invalidate()
+                    endResize()
                 }
-                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> listener?.onFloatSaved(scale, fx, fy)
             }
             return true
         }
@@ -500,7 +692,8 @@ class ModeHost(context: Context, private val palette: () -> KeyboardView.Palette
                 val b = layoutButton(i)
                 fill.color = if (pressed == i) p.specialPressed else p.special
                 c.drawRoundRect(b, b.width() / 2, b.width() / 2, fill)
-                arrowPaint.color = p.text
+                line.color = p.text
+                line.strokeWidth = dp(2f)
                 val cx = b.centerX()
                 val cy = b.centerY()
                 val q = b.width() * 0.26f
@@ -511,7 +704,7 @@ class ModeHost(context: Context, private val palette: () -> KeyboardView.Palette
                     val right = mode == KeyboardMode.ONE_HANDED_LEFT
                     val dir = if (right) 1f else -1f
                     arrow(c, cx - q * dir, cy, cx + q * dir, cy, dp(4f))
-                    c.drawLine(cx + (q + dp(3f)) * dir, cy - q * 0.8f, cx + (q + dp(3f)) * dir, cy + q * 0.8f, arrowPaint)
+                    c.drawLine(cx + (q + dp(3f)) * dir, cy - q * 0.8f, cx + (q + dp(3f)) * dir, cy + q * 0.8f, line)
                 }
             }
         }
@@ -547,11 +740,21 @@ class ModeHost(context: Context, private val palette: () -> KeyboardView.Palette
         }
     }
 
-    private companion object {
-        const val BAR_DP = 30f
-        const val FOOTER_DP = 16f
-        const val HANDLE_W_DP = 56f
-        const val HANDLE_H_DP = 24f
-        const val SNAP_DP = 24f
+    companion object {
+        const val TOUCH_DEFAULT = 0
+        const val TOUCH_REGION = 1
+        const val TOUCH_FRAME = 2
+
+        private const val CORNER_TL = 0
+        private const val CORNER_TR = 1
+        private const val CORNER_BL = 2
+        private const val CORNER_BR = 3
+        private const val BAR_DP = 32f
+        private const val FOOTER_DP = 16f
+        private const val CORNER_W_DP = 36f
+        private const val CARD_RADIUS_DP = 16f
+        private const val SNAP_DP = 28f
+        private const val SLIDE_MS = 180L
+        private const val ENTRY_MS = 170L
     }
 }

@@ -801,7 +801,7 @@ class MonsoonIme : InputMethodService(), KeyboardView.Listener {
         } else {
             kb.setScale(1f)
         }
-        h.setMode(m)
+        h.setMode(m, animate = h.isLaidOut)
         // the window is as tall as its content, except while floating: then it spans the screen so the keyboard can be put anywhere (onComputeInsets keeps the rest touchable)
         window?.window?.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, if (floating) ViewGroup.LayoutParams.MATCH_PARENT else ViewGroup.LayoutParams.WRAP_CONTENT)
         applySystemBars()
@@ -825,13 +825,18 @@ class MonsoonIme : InputMethodService(), KeyboardView.Listener {
         super.onComputeInsets(outInsets)
         if (mode != KeyboardMode.FLOATING) return
         val region = Rect()
-        if (host?.touchRect(region) != true) return
+        val state = host?.touchState(region) ?: return
+        if (state == ModeHost.TOUCH_DEFAULT) return
         val full = window?.window?.decorView?.height ?: return
         if (full <= 0) return
         outInsets.contentTopInsets = full
         outInsets.visibleTopInsets = full
-        outInsets.touchableInsets = InputMethodService.Insets.TOUCHABLE_INSETS_REGION
-        outInsets.touchableRegion.set(region)
+        if (state == ModeHost.TOUCH_FRAME) { // a finger is moving the card: the whole window takes touches, so the region need not change on every frame
+            outInsets.touchableInsets = InputMethodService.Insets.TOUCHABLE_INSETS_FRAME
+        } else {
+            outInsets.touchableInsets = InputMethodService.Insets.TOUCHABLE_INSETS_REGION
+            outInsets.touchableRegion.set(region)
+        }
     }
 
     private fun ensureModesPanel(): ModesPanelView? {

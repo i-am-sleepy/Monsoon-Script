@@ -44,18 +44,54 @@ object ModeGeometry {
         return clampFraction(px.toFloat() / free)
     }
 
-    /** The new scale while the resize handle is dragged: [startWidth] pixels grow by [dx] (negative when the handle sits on the left, so the caller flips the sign). */
-    fun scaleAfterResize(startWidth: Int, dx: Float, totalPx: Int, density: Float): Float {
+    /**
+     * The scale while a corner is dragged like the corner of a window (L14, D117): the opposite corner stays where it is, the finger is [dx] pixels across and [dy]
+     * pixels down from it. The keyboard keeps its shape, so the bigger of the two wishes wins (the corner then follows the finger on that axis). [heightPerScale] is
+     * the card's height divided by its scale when the drag began.
+     */
+    fun cornerScale(dx: Float, dy: Float, heightPerScale: Float, totalPx: Int, density: Float): Float {
         if (totalPx <= 0) return FLOAT_DEFAULT_SCALE
-        return clampScale((startWidth + dx) / totalPx, totalPx, density)
+        val sw = max(0f, dx) / totalPx
+        val sh = if (heightPerScale > 0f) max(0f, dy) / heightPerScale else 0f
+        return clampScale(max(sw, sh), totalPx, density)
     }
 
-    /** A drag that ends within [snapPx] of the left or right edge docks to it (fraction 0 or 1). */
-    fun snapX(leftPx: Int, room: Int, size: Int, snapPx: Int): Float {
-        val free = room - size
-        if (free <= 0) return FLOAT_DEFAULT_X
-        if (leftPx <= snapPx) return 0f
-        if (free - leftPx <= snapPx) return 1f
-        return clampFraction(leftPx.toFloat() / free)
+    /** Where a dropped card lands: [left] / [top] in pixels, [x] / [y] true when that axis snapped to something (and the preview shows it). */
+    class Snap(val left: Int, val top: Int, val x: Boolean, val y: Boolean)
+
+    /**
+     * A card of [cw] x [ch] dropped with its corner at ([left], [top]) inside a room of [roomW] x [roomH] snaps to the left edge, the middle or the right edge, and to the
+     * top or the bottom, when it is within [snapPx] of one.
+     */
+    fun snap(left: Int, top: Int, cw: Int, ch: Int, roomW: Int, roomH: Int, snapPx: Int): Snap {
+        val freeW = max(0, roomW - cw)
+        val freeH = max(0, roomH - ch)
+        var sx = left
+        var gotX = false
+        if (freeW > 0) {
+            var best = snapPx + 1
+            for (c in intArrayOf(0, freeW / 2, freeW)) {
+                val d = kotlin.math.abs(left - c)
+                if (d <= snapPx && d < best) {
+                    best = d
+                    sx = c
+                    gotX = true
+                }
+            }
+        }
+        var sy = top
+        var gotY = false
+        if (freeH > 0) {
+            var best = snapPx + 1
+            for (c in intArrayOf(0, freeH)) {
+                val d = kotlin.math.abs(top - c)
+                if (d <= snapPx && d < best) {
+                    best = d
+                    sy = c
+                    gotY = true
+                }
+            }
+        }
+        return Snap(sx, sy, gotX, gotY)
     }
 }
