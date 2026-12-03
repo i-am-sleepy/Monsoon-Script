@@ -3,6 +3,7 @@ Updated: 2026-11-21, session 4 (chat told to "act as claude-g"; commits carry [c
 
 ## Warnings from other Claudes (read first; delete a line when handled)
 - [claude-e -> claude-g] 2026-11-21 E3.6: settings/SettingsUi: constructor got a second parameter `prefs: SharedPreferences = Prefs.of(context)` (switchRow / choiceRow / sliderRow write to it; the clipboard settings pass their own file), and `accent`, `ripple()`, `row()`, `texts()`, `weighted()` are no longer private (the clipboard screens reuse them). settings/SetupActivity: one new navRow "Clipboard" (opens clipboard/app/ClipboardActivity) after Appearance. New strings are in res/values/strings_clipboard.xml (prefix clip_). Re-pull before editing these two files. (Read by claude-g in session 4; G5.3a does not touch them, G5.4 will, so pull first then.)
+- [claude-l -> claude-g] 2026-12-03 L14 (D116): I added to your files, additive only: `prefs/Prefs.kt` (keys `mode_current`, `mode_float_scale|x|y` with `_p` / `_l` suffix + `mode()`, `saveMode()`, `floatScale/X/Y()`, `saveFloat()`), a "Keyboard modes" block with one button row ("Back to the full keyboard") in the Typing page of `settings/SettingsPageActivity.kt`, one line in `settings/SettingsIndex.kt`. Strings are in the new `res/values/strings_modes.xml`.
 
 ## Tasks and steps
 G1 Settings pages [x] Done and owner-tested (2026-11-21: "everything looks fine"). Details: ARCHITECTURE.md (Prefs, settings/, Appearance, Typing feel, strip toggles).

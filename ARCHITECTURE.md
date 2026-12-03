@@ -216,6 +216,14 @@ The strip's mic icon is drawn but does nothing yet. Everything else below is pla
 - `MonsoonIme`: the strip's clipboard icon -> `onClipboardKey` -> `showClipboard` (same swap as the emoji panel). `clipHost` (a `ClipPanelModel.Host`) does paste (`commitText`, no learning), copy again
   (`setPrimaryClip` with `EXTRA_NO_HISTORY`), share (chooser), edit (`ClipEditActivity`) and settings. Panel search reuses the emoji mechanism (typed text goes to the query, not the editor).
 
+## Keyboard modes (L14, D116)
+- `modes/KeyboardMode` (the ids that are saved), `modes/KeyboardModes.all` (the tiles of the Modes panel), `modes/ModeGeometry` (pure numbers: one-handed width 80%, floating scale limits, fraction <-> pixel, edge snapping; tested in `ModeGeometryTest`).
+- `view/ModeHost` is the view the keyboard window shows. It holds the keyboard column in a `Card` and lays it out for the mode: NORMAL (full width, as before), ONE-HANDED (card 80% + a `SideColumn` inside a `CutoutRoot` so the picture lines up), FLOATING (host as tall as the window, card placed by fractions, `FloatBar` on top, `ResizeHandle` at the bottom corner, a footer strip under the keys so the handle never covers a key).
+- `view/ModesPanelView` is the tile panel (a `shownPanel` like emoji / clipboard: `showModes` / `closeModes` in `MonsoonIme`).
+- `MonsoonIme.applyMode(mode, save)` is the one switch: scale of the keys (`KeyboardView.setScale`), host mode, window height (MATCH_PARENT while floating, else WRAP_CONTENT, also in `onConfigureWindow`), `applySystemBars` (see-through window while floating). `onComputeInsets` gives the floating window its touchable region (the card only) and keeps the app from being resized.
+- Strip: `Codes.MODES` / `Codes.SETTINGS` in `Layouts.stripRight`; `KeyboardView.computeLayout` shrinks the icon cells to fit.
+- Prefs: `mode_current`, `mode_float_scale|x|y` + `_p` / `_l` (portrait / landscape).
+
 ## Voice typing (G5, D66, D76; spec docs/VOICE_TYPING_SPEC.md)
 - The strip's mic key: `KeyboardView` reports `Listener.onMicTap / onMicHoldStart / onMicHoldEnd(cancel)` (hold = long press, slide 36 dp away before releasing cancels) and paints the mic state (`setMicState`: 0 idle, 1 listening = accent circle, 2 working = grey circle). `MonsoonIme` holds a `VoiceInput` (`voiceHost`), types finished text with `typeVoiceText` (leading space after a word) and cancels in `onFinishInputView` / `onDestroy`.
 - `voice/VoiceInput` picks the engine per language (`Prefs.VOICE_ENGINE_EN/BN`: Google or local), checks Offline mode (`Prefs.VOICE_OFFLINE`) and the microphone permission (`VoicePermissionActivity`, see-through, also shows the one-time Google notice); `VoiceEngine` is the interface (`start / stop / cancel`, callbacks onListening / onPartial / onFinal / onError).
