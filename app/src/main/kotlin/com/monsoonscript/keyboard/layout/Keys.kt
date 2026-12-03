@@ -18,6 +18,8 @@ object Codes {
     const val MIC = -12
     const val LANG = -13
     const val VAULT = -14
+    const val MODES = -15 // the 4-square icon: the list of keyboard modes (L14, D116)
+    const val SETTINGS = -16 // the cog: opens the app's home screen (L14)
 }
 
 /** How a key is drawn. */

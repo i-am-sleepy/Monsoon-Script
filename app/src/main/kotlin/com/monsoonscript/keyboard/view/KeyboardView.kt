@@ -62,6 +62,12 @@ class KeyboardView(context: Context) : View(context) {
         /** The key (password) icon in the strip was tapped (E1.14): the IME swaps the keys for the password picker. */
         fun onVaultKey() {}
 
+        /** The 4-square Modes icon in the strip was tapped (L14, D116): the IME swaps the keys for the list of keyboard modes. */
+        fun onModesKey() {}
+
+        /** The cog in the strip was tapped (L14): the IME opens the app's home screen. */
+        fun onSettingsKey() {}
+
         /** The mic key in the strip was tapped (G5, D66). */
         fun onMicTap() {}
 
@@ -246,6 +252,18 @@ class KeyboardView(context: Context) : View(context) {
     private val iconBackspaceX = Path().apply {
         moveTo(.52f, .38f); lineTo(.76f, .62f); moveTo(.76f, .38f); lineTo(.52f, .62f)
     }
+    /** The eight teeth of the cog icon, as line segments (x1, y1, x2, y2) in the icon's unit square. */
+    private val cogTeeth = FloatArray(32).also { t ->
+        for (i in 0 until 8) {
+            val a = i * Math.PI / 4
+            val cs = Math.cos(a).toFloat()
+            val sn = Math.sin(a).toFloat()
+            t[i * 4] = .5f + .30f * cs
+            t[i * 4 + 1] = .5f + .30f * sn
+            t[i * 4 + 2] = .5f + .43f * cs
+            t[i * 4 + 3] = .5f + .43f * sn
+        }
+    }
     private val iconChevron = Path().apply { moveTo(.62f, .16f); lineTo(.36f, .5f); lineTo(.62f, .84f) }
     private val iconEnter = Path().apply {
         moveTo(.86f, .20f); lineTo(.86f, .58f); lineTo(.22f, .58f)
@@ -308,14 +326,31 @@ class KeyboardView(context: Context) : View(context) {
 
     private fun rowSlots(): Int = if (numberRow) 5 else 4
 
-    private fun stripHeight(): Float = dp(if (isLandscape()) 38f else 44f)
+    /**
+     * A floating keyboard that was resized (L14, D116): the key rows shrink by [kbScale], the strip only half as much (its text and icons must stay readable),
+     * 1 = the normal size. The width comes from the view's parent.
+     */
+    private var kbScale = 1f
+
+    fun setScale(s: Float) {
+        val v = s.coerceIn(0.3f, 1f)
+        if (v == kbScale) return
+        kbScale = v
+        cancelAll()
+        updateMetrics()
+        if (width > 0) computeLayout(width)
+        requestLayout()
+        invalidate()
+    }
+
+    private fun stripHeight(): Float = dp(if (isLandscape()) 38f else 44f) * (1f + kbScale) / 2f
 
     /** One key row: the standard height scaled by the setting, but never so tall that the keyboard takes more than 65% of the screen. */
     private fun currentRowH(): Float {
         val land = isLandscape()
         val base = dp(if (land) 42f else 52f) * (if (land) heightLandscape else heightPortrait) / 100f
         val room = (resources.displayMetrics.heightPixels * 0.65f - stripHeight() - padTop - padBottom) / rowSlots()
-        return minOf(base, maxOf(room, dp(30f)))
+        return minOf(base, maxOf(room, dp(30f))) * kbScale
     }
 
     /** Row height, strip height, key gaps (never more than a fifth of a key) and text sizes for the current settings and orientation. */
@@ -605,7 +640,12 @@ class KeyboardView(context: Context) : View(context) {
     }
 
     private fun computeLayout(w: Int) {
-        val iconCell = dp(44f)
+        // the icon cells shrink on a narrow keyboard (a small phone, a resized floating keyboard) so that the worst case, the arrow beside the left icons while the
+        // right ones show, never overlaps: the language key + the arrow + every other icon must fit between the edges
+        val leadW = if (languageKeyEnabled) dp(34f) else 0f
+        var iconCount = Layouts.stripRight.size
+        for (k in Layouts.stripLeft) if (k.code != Codes.LANG) iconCount++
+        val iconCell = minOf(dp(44f), maxOf(dp(24f), (w - 2 * padX - leadW - arrowW) / maxOf(1, iconCount)))
         rowsTop = (if (stripShown) stripH else 0f) + padTop
         rowsBottom = rowsTop + rowH * rowSlots()
         val outKeys = ArrayList<Array<Key>>()
@@ -964,9 +1004,9 @@ class KeyboardView(context: Context) : View(context) {
             c.drawCircle(r.centerX(), r.centerY(), stripH * 0.44f, fillPaint)
         } else if (pressed) {
             fillPaint.color = pal.specialPressed
-            c.drawCircle(r.centerX(), r.centerY(), stripH * 0.42f, fillPaint)
+            c.drawCircle(r.centerX(), r.centerY(), minOf(stripH * 0.42f, r.width() / 2f), fillPaint)
         }
-        val size = dp(24f)
+        val size = minOf(dp(24f), r.width() * 0.8f, stripH * 0.6f)
         iconPaint.color = if (recording && !micOutside && micState == 1) pal.onAccent else pal.text
         iconPaint.style = Paint.Style.STROKE
         c.save()
@@ -996,6 +1036,17 @@ class KeyboardView(context: Context) : View(context) {
                 c.drawLine(.5f, .5f, .92f, .5f, iconPaint)
                 c.drawLine(.76f, .5f, .76f, .7f, iconPaint)
                 c.drawLine(.9f, .5f, .9f, .66f, iconPaint)
+            }
+            Codes.MODES -> { // four rounded squares
+                c.drawRoundRect(.12f, .12f, .44f, .44f, .07f, .07f, iconPaint)
+                c.drawRoundRect(.56f, .12f, .88f, .44f, .07f, .07f, iconPaint)
+                c.drawRoundRect(.12f, .56f, .44f, .88f, .07f, .07f, iconPaint)
+                c.drawRoundRect(.56f, .56f, .88f, .88f, .07f, .07f, iconPaint)
+            }
+            Codes.SETTINGS -> { // a cog: a ring with eight teeth
+                c.drawCircle(.5f, .5f, .22f, iconPaint)
+                c.drawCircle(.5f, .5f, .09f, iconPaint)
+                c.drawLines(cogTeeth, iconPaint)
             }
             Codes.MIC -> {
                 c.drawRoundRect(.38f, .08f, .62f, .55f, .12f, .12f, iconPaint)
@@ -1442,6 +1493,8 @@ class KeyboardView(context: Context) : View(context) {
             Codes.EMOJI -> listener?.onEmojiKey()
             Codes.CLIPBOARD -> listener?.onClipboardKey()
             Codes.VAULT -> listener?.onVaultKey()
+            Codes.MODES -> listener?.onModesKey()
+            Codes.SETTINGS -> listener?.onSettingsKey()
             Codes.MIC -> listener?.onMicTap()
             else -> Unit
         }

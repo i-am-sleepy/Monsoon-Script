@@ -3,6 +3,8 @@ package com.monsoonscript.keyboard.prefs
 import android.content.Context
 import android.content.SharedPreferences
 import com.monsoonscript.keyboard.lang.Language
+import com.monsoonscript.keyboard.modes.KeyboardMode
+import com.monsoonscript.keyboard.modes.ModeGeometry
 import com.monsoonscript.keyboard.view.SpaceDrag
 
 /**
@@ -87,6 +89,12 @@ object Prefs {
     const val LEARN = "learn_enabled" // default on
     const val CLEAR_EPOCH = "learn_clear_epoch" // bumped by "Clear learned words"
 
+    // keyboard modes (L14, D116): the mode the keyboard was left in, and where / how big the floating keyboard is (one set per orientation)
+    const val MODE = "mode_current" // String: KeyboardMode.id, default normal
+    const val FLOAT_SCALE = "mode_float_scale" // Float, 1 = full screen width; suffix _p portrait / _l landscape
+    const val FLOAT_X = "mode_float_x" // Float 0..1 (0 = left edge, 1 = right edge)
+    const val FLOAT_Y = "mode_float_y" // Float 0..1 (0 = top, 1 = bottom)
+
     fun of(context: Context): SharedPreferences = context.applicationContext.getSharedPreferences(NAME, Context.MODE_PRIVATE)
 
     fun languageKey(context: Context): Boolean = of(context).getBoolean(LANGUAGE_KEY, true)
@@ -161,6 +169,28 @@ object Prefs {
 
     fun saveLanguage(context: Context, language: Language, lastBangla: Language) {
         of(context).edit().putString(LANGUAGE, language.name).putString(LAST_BANGLA, lastBangla.name).apply()
+    }
+
+    /** The mode the keyboard was left in; the normal keyboard when nothing usable is saved. */
+    fun mode(context: Context): KeyboardMode = KeyboardMode.fromId(of(context).getString(MODE, null))
+
+    fun saveMode(context: Context, mode: KeyboardMode) {
+        of(context).edit().putString(MODE, mode.id).apply()
+    }
+
+    private fun orient(landscape: Boolean) = if (landscape) "_l" else "_p"
+
+    fun floatScale(context: Context, landscape: Boolean): Float =
+        of(context).getFloat(FLOAT_SCALE + orient(landscape), ModeGeometry.FLOAT_DEFAULT_SCALE).let { if (it.isNaN()) ModeGeometry.FLOAT_DEFAULT_SCALE else it.coerceIn(0.3f, 1f) }
+
+    fun floatX(context: Context, landscape: Boolean): Float = ModeGeometry.clampFraction(of(context).getFloat(FLOAT_X + orient(landscape), ModeGeometry.FLOAT_DEFAULT_X))
+
+    fun floatY(context: Context, landscape: Boolean): Float = ModeGeometry.clampFraction(of(context).getFloat(FLOAT_Y + orient(landscape), ModeGeometry.FLOAT_DEFAULT_Y))
+
+    /** Saved when a drag or a resize ends (never during it: every save wakes the keyboard's settings listener). */
+    fun saveFloat(context: Context, landscape: Boolean, scale: Float, x: Float, y: Float) {
+        val o = orient(landscape)
+        of(context).edit().putFloat(FLOAT_SCALE + o, scale).putFloat(FLOAT_X + o, x).putFloat(FLOAT_Y + o, y).apply()
     }
 
     private fun byName(name: String?, fallback: Language): Language = Language.values().firstOrNull { it.name == name } ?: fallback

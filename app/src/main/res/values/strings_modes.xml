@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- keyboard modes (L14, D116) -->
+    <string name="modes_title">Keyboard modes</string>
+    <string name="modes_hint">Choose how the keyboard sits on your screen</string>
+    <string name="modes_back">Back to the keys</string>
+    <string name="mode_normal">Full keyboard</string>
+    <string name="mode_one_left">One-handed, left</string>
+    <string name="mode_one_right">One-handed, right</string>
+    <string name="mode_floating">Floating</string>
+    <string name="mode_current">In use</string>
+    <string name="cd_modes_icon">Keyboard modes</string>
+    <string name="cd_settings_icon">Keyboard settings</string>
+    <string name="cd_float_close">Back to the full keyboard</string>
+    <string name="cd_float_left">Dock to the left</string>
+    <string name="cd_float_right">Dock to the right</string>
+    <string name="cd_float_drag">Drag to move the keyboard</string>
+    <string name="cd_float_resize">Drag to resize the keyboard</string>
+    <string name="cd_side_switch">Move the keyboard to the other side</string>
+    <string name="cd_side_full">Back to the full keyboard</string>
+    <string name="cd_side_modes">Keyboard modes</string>
+    <string name="cd_side_settings">Keyboard settings</string>
+    <string name="settings_modes_header">Keyboard modes</string>
+    <string name="settings_modes_note">The 4-square icon in the top bar of the keyboard opens the modes: floating and one-handed. If the keyboard ever ends up somewhere you cannot reach, this puts it back.</string>
+    <string name="settings_modes_reset">Back to the full keyboard</string>
+    <string name="settings_modes_reset_summary">Turns floating and one-handed off and forgets where the floating keyboard was</string>
+    <string name="settings_modes_reset_done">The keyboard is back to normal</string>
+</resources>

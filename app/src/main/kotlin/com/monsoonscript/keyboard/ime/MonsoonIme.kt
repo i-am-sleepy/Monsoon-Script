@@ -6,6 +6,8 @@ import android.content.SharedPreferences
 import android.content.res.Configuration
 import android.graphics.drawable.ColorDrawable
 import android.graphics.Color
+import android.graphics.PixelFormat
+import android.graphics.Rect
 import android.inputmethodservice.InputMethodService
 import android.net.Uri
 import android.os.Build
@@ -17,6 +19,7 @@ import android.text.InputType
 import android.view.KeyEvent
 import android.view.View
 import android.view.ViewGroup
+import android.view.Window
 import android.view.WindowInsetsController
 import android.view.WindowManager
 import android.view.Gravity
@@ -60,7 +63,12 @@ import com.monsoonscript.keyboard.prefs.Prefs
 import com.monsoonscript.keyboard.view.ClipboardPanelView
 import com.monsoonscript.keyboard.view.EdgeFill
 import com.monsoonscript.keyboard.view.EmojiPanelView
+import com.monsoonscript.keyboard.modes.KeyboardMode
+import com.monsoonscript.keyboard.modes.ModeGeometry
+import com.monsoonscript.keyboard.settings.SetupActivity
 import com.monsoonscript.keyboard.view.CutoutRoot
+import com.monsoonscript.keyboard.view.ModeHost
+import com.monsoonscript.keyboard.view.ModesPanelView
 import com.monsoonscript.keyboard.view.KeyboardView
 import com.monsoonscript.keyboard.view.SearchablePanel
 import com.monsoonscript.keyboard.view.VaultPanelView
@@ -242,6 +250,11 @@ class MonsoonIme : InputMethodService(), KeyboardView.Listener {
     // ---- emoji (E2, D56) and clipboard (E3, D65) panels: one of them replaces the keys; while searching it sits above the keys and typed text goes to the query, not the editor
 
     private var root: LinearLayout? = null
+
+    // ---- keyboard modes (L14, D116): the top view of the window lays the keyboard out as normal, one-handed (left / right) or floating
+    private var host: ModeHost? = null
+    private var mode = KeyboardMode.NORMAL
+    private var modesPanel: ModesPanelView? = null
     private var emojiPanel: EmojiPanelView? = null
     private var emojiLoader: EmojiLoader? = null
     private var emojiStore: EmojiStore? = null
@@ -308,7 +321,10 @@ class MonsoonIme : InputMethodService(), KeyboardView.Listener {
             applySystemBars() // the theme setting can change the keyboard color
             emojiPanel?.setPalette(kb.palette)
             clipPanel?.setPalette(kb.palette)
+            modesPanel?.setPalette(kb.palette)
+            host?.refresh()
         }
+        if (host != null && Prefs.mode(this) != mode) applyMode(Prefs.mode(this), save = false) // changed elsewhere (a settings screen)
         keyboard?.setSpaceDrag(Prefs.spaceDrag(this), Prefs.dragDelayMs(this), Prefs.dragStepDp(this))
         keyboard?.setTypingFeel(Prefs.vibration(this), Prefs.keySound(this), Prefs.soundSource(this) == Prefs.SOUND_BUILTIN, Prefs.longPressMs(this))
         showSuggestions = Prefs.showSuggestions(this)
@@ -357,7 +373,7 @@ class MonsoonIme : InputMethodService(), KeyboardView.Listener {
         r.orientation = LinearLayout.VERTICAL
         // the notch option: when the window reaches under the camera cutout the keys keep clear of it and the background is painted into the gap (see CutoutRoot)
         r.setOnApplyWindowInsetsListener { view, insets ->
-            val cut = if (edgesOn && android.os.Build.VERSION.SDK_INT >= 28) insets.displayCutout else null
+            val cut = if (edgesOn && mode != KeyboardMode.FLOATING && android.os.Build.VERSION.SDK_INT >= 28) insets.displayCutout else null
             (view as CutoutRoot).setCutoutPadding(cut?.safeInsetLeft ?: 0, cut?.safeInsetRight ?: 0)
             view.onApplyWindowInsets(insets)
         }
@@ -374,6 +390,12 @@ class MonsoonIme : InputMethodService(), KeyboardView.Listener {
             inlineBar = bar
             top = frame
         }
+        // L14: the keyboard sits in the mode host (normal / one-handed / floating); the host is the view the window shows
+        val h = ModeHost(this) { keyboard?.palette }
+        h.listener = modeListener
+        h.setContent(top)
+        host = h
+        top = h
         // A new input view (rotation, dark mode, font size, ...) means the panels of the old one are gone: every lazily built panel must be forgotten here. The voice
         // panel was missing from this list, so after a rebuild a tap on the mic hid the NEW keys and showed the OLD panel, which is not on screen: an empty keyboard
         // until Back (the owner's "voice panel sometimes invisible", cured only by an update = a new process).
@@ -384,10 +406,12 @@ class MonsoonIme : InputMethodService(), KeyboardView.Listener {
         clipModel = null
         vaultPanel = null
         vaultModel = null
+        modesPanel = null
         shownPanel = null
         panelSearch = false
         searchBuf.setLength(0)
         applyPrefs()
+        applyMode(Prefs.mode(this), save = false) // where the keyboard was left (after applyPrefs, which does not touch the mode)
         applySystemBars()
         return top
     }
@@ -693,12 +717,20 @@ class MonsoonIme : InputMethodService(), KeyboardView.Listener {
         val v = keyboard ?: return
         val w = window?.window ?: return
         // with a picture on the keys the bar at the bottom shows the picture too (the phone's bar color is see-through and the window behind it is the picture), else the plain theme color
-        val fill = edgesOn && v.palette.backdrop != null
+        // a floating keyboard (L14) lives in a window that is as tall as the screen: everything around the keyboard card must stay see-through
+        val floating = mode == KeyboardMode.FLOATING
+        val fill = edgesOn && v.palette.backdrop != null && !floating
         (root as? CutoutRoot)?.windowAligned = fill
-        w.setBackgroundDrawable(if (fill) edgeFill else ColorDrawable(v.backgroundColor))
-        if (fill) edgeFill.invalidateSelf()
+        host?.windowAligned = fill
+        if (floating) {
+            w.setFormat(PixelFormat.TRANSLUCENT)
+            w.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
+        } else {
+            w.setBackgroundDrawable(if (fill) edgeFill else ColorDrawable(v.backgroundColor))
+            if (fill) edgeFill.invalidateSelf()
+        }
         w.addFlags(WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS)
-        w.navigationBarColor = if (fill) android.graphics.Color.TRANSPARENT else v.backgroundColor
+        w.navigationBarColor = if (fill || floating) android.graphics.Color.TRANSPARENT else v.backgroundColor
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) w.isNavigationBarContrastEnforced = false
         val light = v.isLightTheme
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
@@ -714,6 +746,134 @@ class MonsoonIme : InputMethodService(), KeyboardView.Listener {
                 d.systemUiVisibility and View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR.inv()
             }
         }
+    }
+
+    // ---- keyboard modes (L14, D116): the Modes (4-square) icon in the strip lists them; the cog opens the app
+
+    override fun onModesKey() {
+        commitComposingIfAny()
+        showModes()
+    }
+
+    override fun onSettingsKey() {
+        commitComposingIfAny()
+        launch(Intent(this, SetupActivity::class.java))
+    }
+
+    private val modesListener = object : ModesPanelView.Listener {
+        override fun onPick(mode: KeyboardMode) {
+            closeModes()
+            applyMode(mode, save = true)
+        }
+
+        override fun onClose() = closeModes()
+    }
+
+    private val modeListener = object : ModeHost.Listener {
+        override fun onScaleLive(scale: Float) {
+            val kb = keyboard ?: return
+            kb.setScale(scale)
+            if (shownPanel != null && !panelSearch) setPanelHeight(kb.desiredHeight()) // an open panel keeps the height of the keys
+        }
+
+        override fun onFloatSaved(scale: Float, x: Float, y: Float) {
+            Prefs.saveFloat(this@MonsoonIme, host?.landscape() ?: false, scale, x, y)
+        }
+
+        override fun onPickMode(mode: KeyboardMode) = applyMode(mode, save = true)
+    }
+
+    /** Switch the keyboard to [m] (and remember it when [save]); safe to call again with the same mode, e.g. for a freshly built input view. */
+    private fun applyMode(m: KeyboardMode, save: Boolean) {
+        if (m != mode) closePanels()
+        mode = m
+        if (save) Prefs.saveMode(this, m)
+        val h = host ?: return
+        val kb = keyboard ?: return
+        val floating = m == KeyboardMode.FLOATING
+        if (floating) {
+            val land = h.landscape()
+            val metrics = resources.displayMetrics
+            val s = ModeGeometry.clampScale(Prefs.floatScale(this, land), metrics.widthPixels, metrics.density)
+            h.setFloat(s, Prefs.floatX(this, land), Prefs.floatY(this, land))
+            kb.setScale(s)
+            (root as? CutoutRoot)?.setCutoutPadding(0, 0)
+        } else {
+            kb.setScale(1f)
+        }
+        h.setMode(m)
+        // the window is as tall as its content, except while floating: then it spans the screen so the keyboard can be put anywhere (onComputeInsets keeps the rest touchable)
+        window?.window?.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, if (floating) ViewGroup.LayoutParams.MATCH_PARENT else ViewGroup.LayoutParams.WRAP_CONTENT)
+        applySystemBars()
+        if (shownPanel != null && !panelSearch) setPanelHeight(kb.desiredHeight())
+    }
+
+    /** InputMethodService would set the window back to "as tall as its content" when it configures the window again: not while floating. */
+    override fun onConfigureWindow(win: Window, isFullscreen: Boolean, isCandidatesOnly: Boolean) {
+        if (mode == KeyboardMode.FLOATING && !isFullscreen && !isCandidatesOnly) {
+            win.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+        } else {
+            super.onConfigureWindow(win, isFullscreen, isCandidatesOnly)
+        }
+    }
+
+    /**
+     * While floating the window spans the screen but only the keyboard card takes touches: everything else goes to the app, and the app is not pushed up
+     * (the keyboard floats over it, like Gboard's floating keyboard).
+     */
+    override fun onComputeInsets(outInsets: InputMethodService.Insets) {
+        super.onComputeInsets(outInsets)
+        if (mode != KeyboardMode.FLOATING) return
+        val region = Rect()
+        if (host?.touchRect(region) != true) return
+        val full = window?.window?.decorView?.height ?: return
+        if (full <= 0) return
+        outInsets.contentTopInsets = full
+        outInsets.visibleTopInsets = full
+        outInsets.touchableInsets = InputMethodService.Insets.TOUCHABLE_INSETS_REGION
+        outInsets.touchableRegion.set(region)
+    }
+
+    private fun ensureModesPanel(): ModesPanelView? {
+        modesPanel?.let { return it }
+        val r = root ?: return null
+        val kb = keyboard ?: return null
+        val p = ModesPanelView(this, kb.palette)
+        p.listener = modesListener
+        p.visibility = View.GONE
+        r.addView(p, 0, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, kb.desiredHeight()))
+        modesPanel = p
+        return p
+    }
+
+    /** The list of modes replaces the keys, at the same height so the window does not jump. */
+    private fun showModes() {
+        val kb = keyboard ?: return
+        val panel = ensureModesPanel() ?: return
+        closePanels()
+        kb.cancelAll()
+        panelSearch = false
+        searchBuf.setLength(0)
+        composer?.clear()
+        dropSuggestions()
+        panel.setPalette(kb.palette)
+        panel.current = mode
+        kb.setStripVisible(true)
+        kb.visibility = View.GONE
+        shownPanel = panel
+        setPanelHeight(kb.desiredHeight())
+        panel.visibility = View.VISIBLE
+    }
+
+    /** Back to the keys. Safe to call when the list was never shown. */
+    private fun closeModes() {
+        val panel = modesPanel ?: return
+        if (panel.visibility != View.VISIBLE) return
+        panel.visibility = View.GONE
+        if (shownPanel === panel) shownPanel = null
+        val kb = keyboard ?: return
+        kb.setStripVisible(true)
+        kb.visibility = View.VISIBLE
     }
 
     // ---- composing (Avro Phonetic)
@@ -2032,6 +2192,7 @@ class MonsoonIme : InputMethodService(), KeyboardView.Listener {
         closeClipboard()
         closeVoicePanel()
         closeVault()
+        closeModes()
     }
 
     private val clipListener = object : ClipboardPanelView.Listener {

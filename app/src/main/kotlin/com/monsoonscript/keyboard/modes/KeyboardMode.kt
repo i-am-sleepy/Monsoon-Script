@@ -1,0 +1,24 @@
+package com.monsoonscript.keyboard.modes
+
+/**
+ * The special keyboard modes (L14, D116). [id] is what is saved in the settings, so never change an id once it shipped.
+ * To add a mode later: one value here, one entry in [KeyboardModes.all], and the case in `MonsoonIme.applyMode`.
+ */
+enum class KeyboardMode(val id: String) {
+    NORMAL("normal"),
+    ONE_HANDED_LEFT("one_left"),
+    ONE_HANDED_RIGHT("one_right"),
+    FLOATING("floating");
+
+    val isOneHanded: Boolean get() = this == ONE_HANDED_LEFT || this == ONE_HANDED_RIGHT
+
+    companion object {
+        /** An unknown or missing saved id means the normal keyboard. */
+        fun fromId(id: String?): KeyboardMode = values().firstOrNull { it.id == id } ?: NORMAL
+    }
+}
+
+/** What the Modes icon in the strip lists: one tile per entry, in this order. [icon] is drawn by `ModesPanelView`. */
+class ModeEntry(val mode: KeyboardMode, val labelRes: Int, val icon: Icon) {
+    enum class Icon { FULL, ONE_LEFT, ONE_RIGHT, FLOATING }
+}

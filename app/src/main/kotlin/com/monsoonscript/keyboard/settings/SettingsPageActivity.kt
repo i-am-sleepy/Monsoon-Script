@@ -65,6 +65,14 @@ class SettingsPageActivity : ThemedActivity() {
             page.content.add(sliderRow(getString(R.string.settings_drag_delay), Prefs.DRAG_DELAY, SpaceDrag.DELAY_MIN, SpaceDrag.DELAY_MAX, SpaceDrag.DELAY_DEFAULT) { "${it * SpaceDrag.DELAY_UNIT_MS} ms" })
             page.content.add(sliderRow(getString(R.string.settings_drag_speed), Prefs.DRAG_SPEED, SpaceDrag.SPEED_MIN, SpaceDrag.SPEED_MAX, SpaceDrag.SPEED_DEFAULT) { it.toString() })
             page.content.add(note(getString(R.string.settings_drag_note)))
+            page.content.add(header(getString(R.string.settings_modes_header)))
+            page.content.add(note(getString(R.string.settings_modes_note)))
+            page.content.add(buttonRow(getString(R.string.settings_modes_reset), getString(R.string.settings_modes_reset_summary)) {
+                Prefs.saveMode(this@SettingsPageActivity, com.monsoonscript.keyboard.modes.KeyboardMode.NORMAL)
+                Prefs.of(this@SettingsPageActivity).edit().remove(Prefs.FLOAT_SCALE + "_p").remove(Prefs.FLOAT_X + "_p").remove(Prefs.FLOAT_Y + "_p")
+                    .remove(Prefs.FLOAT_SCALE + "_l").remove(Prefs.FLOAT_X + "_l").remove(Prefs.FLOAT_Y + "_l").apply()
+                Toast.makeText(this@SettingsPageActivity, R.string.settings_modes_reset_done, Toast.LENGTH_SHORT).show()
+            })
             page.content.add(header(getString(R.string.settings_feel_header)))
             val levels = listOf(R.string.settings_vib_off, R.string.settings_vib_light, R.string.settings_vib_normal, R.string.settings_vib_strong).map { getString(it) }
             page.content.add(choiceRow(getString(R.string.settings_vibration), Prefs.VIBRATION, levels, Prefs.VIB_NORMAL))
