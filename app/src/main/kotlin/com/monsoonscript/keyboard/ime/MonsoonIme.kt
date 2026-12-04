@@ -793,7 +793,7 @@ class MonsoonIme : InputMethodService(), KeyboardView.Listener {
         val h = host ?: return
         val kb = keyboard ?: return
         val floating = m == KeyboardMode.FLOATING
-        kb.setPortraitMetrics(m != KeyboardMode.NORMAL) // D119: floating and one-handed keep the portrait sizes in landscape
+        kb.setPortraitMetrics(floating) // D119 / D120: a floating keyboard keeps the portrait sizes in landscape; one-handed only keeps the portrait WIDTH (its height stays the compact landscape one)
         if (floating) {
             val land = h.landscape()
             val metrics = resources.displayMetrics

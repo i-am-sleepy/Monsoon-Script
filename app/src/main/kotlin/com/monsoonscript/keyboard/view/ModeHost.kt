@@ -78,7 +78,9 @@ class ModeHost(context: Context, private val palette: () -> KeyboardView.Palette
     private var fx = ModeGeometry.FLOAT_DEFAULT_X
     private var fy = ModeGeometry.FLOAT_DEFAULT_Y
 
-    private var topInset = 0
+    private var sysTop = 0 // the status bar and the navigation bar, as the window insets report them
+    private var sysBottom = 0
+    private var topInset = 0 // how far this view really reaches under them (D120): the card keeps out of exactly that
     private var bottomInset = 0
     private var heightCap = 0 // the window turned out smaller than asked (see checkWindow): never ask for more
     private var corrections = 0
@@ -215,9 +217,9 @@ class ModeHost(context: Context, private val palette: () -> KeyboardView.Palette
             t = insets.systemWindowInsetTop
             b = insets.systemWindowInsetBottom
         }
-        if (t != topInset || b != bottomInset) {
-            topInset = t
-            bottomInset = b
+        if (t != sysTop || b != sysBottom) {
+            sysTop = t
+            sysBottom = b
             if (mode == KeyboardMode.FLOATING) requestLayout()
         }
         return super.onApplyWindowInsets(insets)
@@ -249,6 +251,25 @@ class ModeHost(context: Context, private val palette: () -> KeyboardView.Palette
     // ------------------------------------------------------------------ layout
 
     private fun displayHeight(): Int = resources.displayMetrics.heightPixels
+
+    /**
+     * How far this view really overlaps the status bar and the navigation bar (D120). The keyboard window usually sits ABOVE the navigation bar already, so keeping out of
+     * the whole bar height again left a gap above it (worst with 3-button navigation): the card stopped short of the bottom. Only the real overlap is kept free.
+     */
+    @Suppress("DEPRECATION")
+    private fun updateMargins(h: Int) {
+        val at = IntArray(2)
+        getLocationOnScreen(at)
+        val dm = android.util.DisplayMetrics()
+        (context.getSystemService(Context.WINDOW_SERVICE) as android.view.WindowManager).defaultDisplay.getRealMetrics(dm)
+        val top = max(0, sysTop - at[1])
+        val bottom = max(0, at[1] + h - (dm.heightPixels - sysBottom))
+        if (top != topInset || bottom != bottomInset) {
+            topInset = top
+            bottomInset = bottom
+            post { requestLayout() }
+        }
+    }
 
     /** The width a full keyboard has: the window width in portrait, the portrait width in landscape (D119). */
     private fun refWidth(total: Int): Int = ModeGeometry.referenceWidth(total, resources.configuration.smallestScreenWidthDp, density)
@@ -287,6 +308,7 @@ class ModeHost(context: Context, private val palette: () -> KeyboardView.Palette
         val h = b - t
         when {
             mode == KeyboardMode.FLOATING -> {
+                updateMargins(h)
                 val cw = card.measuredWidth
                 val ch = card.measuredHeight
                 val room = max(0, h - topInset - bottomInset)
@@ -898,8 +920,8 @@ class ModeHost(context: Context, private val palette: () -> KeyboardView.Palette
         private const val CORNER_W_DP = 36f
         private const val CARD_RADIUS_DP = 16f
         private const val SNAP_DP = 24f
-        private const val PUSH_DP = 14f // how far past the bottom the finger must push
-        private const val HOLD_MS = 500L // how long it must stay there
+        private const val PUSH_DP = 10f // how far past the bottom the finger must push (D120: trying to cross the edge)
+        private const val HOLD_MS = 250L // how long it must stay there
         private const val HOLD_TOLERANCE_DP = 16f // a finger this still counts as staying put
         private const val SLIDE_MS = 180L
         private const val ENTRY_MS = 170L
