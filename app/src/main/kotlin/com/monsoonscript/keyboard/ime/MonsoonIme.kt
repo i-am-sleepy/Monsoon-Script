@@ -20,6 +20,7 @@ import android.view.KeyEvent
 import android.view.View
 import android.view.ViewGroup
 import android.view.Window
+import android.view.WindowInsets
 import android.view.WindowInsetsController
 import android.view.WindowManager
 import android.view.Gravity
@@ -63,6 +64,7 @@ import com.monsoonscript.keyboard.prefs.Prefs
 import com.monsoonscript.keyboard.view.ClipboardPanelView
 import com.monsoonscript.keyboard.view.EdgeFill
 import com.monsoonscript.keyboard.view.EmojiPanelView
+import com.monsoonscript.keyboard.modes.GestureNav
 import com.monsoonscript.keyboard.modes.KeyboardMode
 import com.monsoonscript.keyboard.modes.ModeGeometry
 import com.monsoonscript.keyboard.settings.SetupActivity
@@ -325,6 +327,7 @@ class MonsoonIme : InputMethodService(), KeyboardView.Listener {
             host?.refresh()
         }
         if (host != null && Prefs.mode(this) != mode) applyMode(Prefs.mode(this), save = false) // changed elsewhere (a settings screen)
+        if (host != null) applyGestureSpace() // the setting may have changed
         keyboard?.setSpaceDrag(Prefs.spaceDrag(this), Prefs.dragDelayMs(this), Prefs.dragStepDp(this))
         keyboard?.setTypingFeel(Prefs.vibration(this), Prefs.keySound(this), Prefs.soundSource(this) == Prefs.SOUND_BUILTIN, Prefs.longPressMs(this))
         showSuggestions = Prefs.showSuggestions(this)
@@ -783,6 +786,11 @@ class MonsoonIme : InputMethodService(), KeyboardView.Listener {
         override fun onPickMode(mode: KeyboardMode) = applyMode(mode, save = true)
 
         override fun fullHeight(): Int = keyboard?.normalHeight() ?: 0
+
+        override fun onEdgeFailed() {
+            Prefs.setGestureSpace(this@MonsoonIme, false) // this phone does not let the window reach the bottom: the setting turns itself off
+            applyGestureSpace()
+        }
     }
 
     /** Switch the keyboard to [m] (and remember it when [save]); safe to call again with the same mode, e.g. for a freshly built input view. */
@@ -806,18 +814,69 @@ class MonsoonIme : InputMethodService(), KeyboardView.Listener {
             kb.setScale(1f)
         }
         h.setMode(m, animate = h.isLaidOut)
-        // the window is as tall as its content, except while floating: then it spans the screen so the keyboard can be put anywhere (onComputeInsets keeps the rest touchable)
-        window?.window?.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, if (floating) ViewGroup.LayoutParams.MATCH_PARENT else ViewGroup.LayoutParams.WRAP_CONTENT)
+        // the window is as tall as its content, except while floating: then it spans the screen so the keyboard can be put anywhere (onComputeInsets keeps the rest touchable);
+        // one-handed in landscape: only as wide as the keyboard (D121)
+        window?.window?.let { shapeWindow(it) }
+        applyGestureSpace()
         applySystemBars()
         if (shownPanel != null && !panelSearch) setPanelHeight(kb.desiredHeight())
     }
 
-    /** InputMethodService would set the window back to "as tall as its content" when it configures the window again: not while floating. */
+    /**
+     * The shape of the keyboard window for the current mode: floating = as tall as the screen; one-handed in landscape = only as wide as the keyboard, at its edge, so
+     * the empty stretch beside it belongs to the app (D121); else the usual full width, as tall as the keyboard. True when it is not the usual shape.
+     */
+    private fun shapeWindow(win: Window): Boolean {
+        val metrics = resources.displayMetrics
+        val ref = ModeGeometry.referenceWidth(metrics.widthPixels, resources.configuration.smallestScreenWidthDp, metrics.density)
+        val landscape = resources.configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
+        return when {
+            mode == KeyboardMode.FLOATING -> {
+                win.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+                win.setGravity(Gravity.BOTTOM)
+                true
+            }
+            mode.isOneHanded && landscape && ref < metrics.widthPixels - metrics.density * 40 -> {
+                win.setLayout(ref, ViewGroup.LayoutParams.WRAP_CONTENT)
+                win.setGravity(Gravity.BOTTOM or (if (mode == KeyboardMode.ONE_HANDED_LEFT) Gravity.LEFT else Gravity.RIGHT))
+                true
+            }
+            else -> {
+                win.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+                win.setGravity(Gravity.BOTTOM)
+                false
+            }
+        }
+    }
+
+    /** InputMethodService would set the window back to "full width, as tall as its content" when it configures the window again: not in the modes that have their own shape. */
     override fun onConfigureWindow(win: Window, isFullscreen: Boolean, isCandidatesOnly: Boolean) {
-        if (mode == KeyboardMode.FLOATING && !isFullscreen && !isCandidatesOnly) {
-            win.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
-        } else {
-            super.onConfigureWindow(win, isFullscreen, isCandidatesOnly)
+        if (isFullscreen || isCandidatesOnly || !shapeWindow(win)) super.onConfigureWindow(win, isFullscreen, isCandidatesOnly)
+    }
+
+    // ---- the strip at the bottom with gesture navigation (D121)
+
+    private var origFitTypes: Int? = null
+
+    /** Floating keyboard + gesture navigation + the setting on: the window may reach the very bottom of the screen (there is no button bar to stay above). */
+    private fun wantsGestureSpace(): Boolean =
+        Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && mode == KeyboardMode.FLOATING && Prefs.gestureSpace(this) && GestureNav.isOn(this)
+
+    /**
+     * The service asks the system to keep the window out of the navigation bar area (`fitInsetsTypes`). While [wantsGestureSpace] that part is switched off, so the
+     * window grows into the strip; otherwise it is put back as the service had it. `ModeHost` checks that the window really got there and gives notice if not.
+     */
+    private fun applyGestureSpace() {
+        val on = wantsGestureSpace()
+        host?.edgeToEdge = on
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return
+        val w = window?.window ?: return
+        val lp = w.attributes
+        val orig = origFitTypes ?: lp.fitInsetsTypes.also { origFitTypes = it }
+        val target = if (on) orig and WindowInsets.Type.navigationBars().inv() else orig
+        if (lp.fitInsetsTypes != target) {
+            lp.fitInsetsTypes = target
+            w.attributes = lp
         }
     }
 

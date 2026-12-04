@@ -53,6 +53,9 @@ class ModeHost(context: Context, private val palette: () -> KeyboardView.Palette
 
         /** The height in pixels the full (unscaled) keyboard has: the preview of "back to the full keyboard". */
         fun fullHeight(): Int
+
+        /** The window did not grow into the gesture bar strip although asked to (D121): the service gives it up and turns the setting off. */
+        fun onEdgeFailed()
     }
 
     var listener: Listener? = null
@@ -117,6 +120,42 @@ class ModeHost(context: Context, private val palette: () -> KeyboardView.Palette
             palette()?.let { c.drawColor(it.special) }
         }
     }
+    /**
+     * The window was asked to reach the very bottom of the screen (gesture navigation, D121): the card may then go all the way down, over the strip where the system
+     * shows its gesture hint. Checked a moment after it is switched on ([edgeCheck]); if the window did not grow, [Listener.onEdgeFailed] says so.
+     */
+    var edgeToEdge: Boolean = false
+        set(v) {
+            if (field == v) return
+            field = v
+            edgeTries = 0
+            removeCallbacks(edgeCheck)
+            if (v) postDelayed(edgeCheck, 700)
+            requestLayout()
+        }
+    private var edgeTries = 0
+    private val edgeCheck: Runnable = Runnable {
+        if (!edgeToEdge || mode != KeyboardMode.FLOATING) return@Runnable
+        val at = IntArray(2)
+        getLocationOnScreen(at)
+        val real = realScreenHeight()
+        if (height > 0 && at[1] + height >= real - dp(3f)) return@Runnable // reaches the bottom: all is well
+        edgeTries++
+        if (edgeTries >= 3) {
+            edgeToEdge = false
+            listener?.onEdgeFailed()
+        } else {
+            postDelayed(edgeCheck, 700)
+        }
+    }
+
+    @Suppress("DEPRECATION")
+    private fun realScreenHeight(): Int {
+        val dm = android.util.DisplayMetrics()
+        (context.getSystemService(Context.WINDOW_SERVICE) as android.view.WindowManager).defaultDisplay.getRealMetrics(dm)
+        return dm.heightPixels
+    }
+
     private val corners = Array(4) { CornerHandle(context, it) }
     private val sideBox = CutoutRoot(context, palette)
     private val side = SideColumn(context)
@@ -260,10 +299,9 @@ class ModeHost(context: Context, private val palette: () -> KeyboardView.Palette
     private fun updateMargins(h: Int) {
         val at = IntArray(2)
         getLocationOnScreen(at)
-        val dm = android.util.DisplayMetrics()
-        (context.getSystemService(Context.WINDOW_SERVICE) as android.view.WindowManager).defaultDisplay.getRealMetrics(dm)
         val top = max(0, sysTop - at[1])
-        val bottom = max(0, at[1] + h - (dm.heightPixels - sysBottom))
+        // gesture navigation with the window reaching the bottom (D121): the card may go all the way down, there is no button bar to keep out of
+        val bottom = if (edgeToEdge) 0 else max(0, at[1] + h - (realScreenHeight() - sysBottom))
         if (top != topInset || bottom != bottomInset) {
             topInset = top
             bottomInset = bottom
@@ -490,7 +528,8 @@ class ModeHost(context: Context, private val palette: () -> KeyboardView.Palette
         hideGhost()
         val fh = (listener?.fullHeight() ?: 0).let { if (it > 0) it else card.height }
         val r = dp(CARD_RADIUS_DP)
-        showGhost(-r, (height - fh).toFloat(), width + r, height + r) // only its top corners are on the screen
+        val strip = if (edgeToEdge) sysBottom else 0 // the real keyboard rests above the gesture strip and its background fills the strip
+        showGhost(-r, (height - strip - fh).toFloat(), width + r, height + r) // only its top corners are on the screen
         card.animate().cancel()
         card.animate().alpha(0.5f).setDuration(140L).start()
         performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)

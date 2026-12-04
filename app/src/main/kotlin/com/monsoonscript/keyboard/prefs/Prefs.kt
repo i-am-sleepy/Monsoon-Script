@@ -94,6 +94,7 @@ object Prefs {
     const val FLOAT_SCALE = "mode_float_scale" // Float, 1 = full screen width; suffix _p portrait / _l landscape
     const val FLOAT_X = "mode_float_x" // Float 0..1 (0 = left edge, 1 = right edge)
     const val FLOAT_Y = "mode_float_y" // Float 0..1 (0 = top, 1 = bottom)
+    const val GESTURE_SPACE = "mode_gesture_space" // Boolean, default on: with gesture navigation the floating keyboard may use the strip at the bottom (D121); turns itself off when the phone does not allow it
 
     fun of(context: Context): SharedPreferences = context.applicationContext.getSharedPreferences(NAME, Context.MODE_PRIVATE)
 
@@ -186,6 +187,12 @@ object Prefs {
     fun floatX(context: Context, landscape: Boolean): Float = ModeGeometry.clampFraction(of(context).getFloat(FLOAT_X + orient(landscape), ModeGeometry.FLOAT_DEFAULT_X))
 
     fun floatY(context: Context, landscape: Boolean): Float = ModeGeometry.clampFraction(of(context).getFloat(FLOAT_Y + orient(landscape), ModeGeometry.FLOAT_DEFAULT_Y))
+
+    fun gestureSpace(context: Context): Boolean = of(context).getBoolean(GESTURE_SPACE, true)
+
+    fun setGestureSpace(context: Context, on: Boolean) {
+        of(context).edit().putBoolean(GESTURE_SPACE, on).apply()
+    }
 
     /** Saved when a drag or a resize ends (never during it: every save wakes the keyboard's settings listener). */
     fun saveFloat(context: Context, landscape: Boolean, scale: Float, x: Float, y: Float) {

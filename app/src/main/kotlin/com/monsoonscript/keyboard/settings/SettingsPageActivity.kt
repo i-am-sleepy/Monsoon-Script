@@ -67,6 +67,7 @@ class SettingsPageActivity : ThemedActivity() {
             page.content.add(note(getString(R.string.settings_drag_note)))
             page.content.add(header(getString(R.string.settings_modes_header)))
             page.content.add(note(getString(R.string.settings_modes_note)))
+            page.content.add(switchRow(getString(R.string.settings_gesture_space), getString(R.string.settings_gesture_space_summary), Prefs.GESTURE_SPACE, true))
             page.content.add(buttonRow(getString(R.string.settings_modes_reset), getString(R.string.settings_modes_reset_summary)) {
                 Prefs.saveMode(this@SettingsPageActivity, com.monsoonscript.keyboard.modes.KeyboardMode.NORMAL)
                 Prefs.of(this@SettingsPageActivity).edit().remove(Prefs.FLOAT_SCALE + "_p").remove(Prefs.FLOAT_X + "_p").remove(Prefs.FLOAT_Y + "_p")

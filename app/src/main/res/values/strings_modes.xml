@@ -25,4 +25,6 @@
     <string name="settings_modes_reset">Back to the full keyboard</string>
     <string name="settings_modes_reset_summary">Turns floating and one-handed off and forgets where the floating keyboard was</string>
     <string name="settings_modes_reset_done">The keyboard is back to normal</string>
+    <string name="settings_gesture_space">Use the gesture bar space</string>
+    <string name="settings_gesture_space_summary">With gesture navigation the floating keyboard can go all the way down to the bottom edge. Turns itself off if your phone does not allow it.</string>
 </resources>
