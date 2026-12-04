@@ -27,4 +27,5 @@
     <string name="settings_modes_reset_done">The keyboard is back to normal</string>
     <string name="settings_gesture_space">Use the gesture bar space</string>
     <string name="settings_gesture_space_summary">With gesture navigation the floating keyboard can go all the way down to the bottom edge. Turns itself off if your phone does not allow it.</string>
+    <string name="modes_edge_failed">The floating keyboard cannot use the gesture bar space on this phone, so the setting was switched off. (%1$s)</string>
 </resources>

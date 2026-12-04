@@ -54,8 +54,11 @@ class ModeHost(context: Context, private val palette: () -> KeyboardView.Palette
         /** The height in pixels the full (unscaled) keyboard has: the preview of "back to the full keyboard". */
         fun fullHeight(): Int
 
-        /** The window did not grow into the gesture bar strip although asked to (D121): the service gives it up and turns the setting off. */
-        fun onEdgeFailed()
+        /** The window did not grow into the gesture bar strip although asked to (D121, D122): [info] says what was measured. The service tries a stronger way or gives up. */
+        fun onEdgeFailed(info: String)
+
+        /** The system bar or gesture insets changed (the service may now know whether the phone uses gestures). */
+        fun onInsetsChanged()
     }
 
     var listener: Listener? = null
@@ -130,7 +133,7 @@ class ModeHost(context: Context, private val palette: () -> KeyboardView.Palette
             field = v
             edgeTries = 0
             removeCallbacks(edgeCheck)
-            if (v) postDelayed(edgeCheck, 700)
+            if (v) postDelayed(edgeCheck, 600)
             requestLayout()
         }
     private var edgeTries = 0
@@ -139,14 +142,63 @@ class ModeHost(context: Context, private val palette: () -> KeyboardView.Palette
         val at = IntArray(2)
         getLocationOnScreen(at)
         val real = realScreenHeight()
-        if (height > 0 && at[1] + height >= real - dp(3f)) return@Runnable // reaches the bottom: all is well
+        val bottom = at[1] + height
+        if (height > 0 && bottom >= real - dp(3f)) return@Runnable // reaches the bottom: all is well
         edgeTries++
-        if (edgeTries >= 3) {
-            edgeToEdge = false
-            listener?.onEdgeFailed()
+        if (edgeTries >= 2) {
+            edgeTries = 0
+            listener?.onEdgeFailed("bottom $bottom of $real, bars $sysBottom, gesture $gestureInset, window ${rootView.height}")
         } else {
-            postDelayed(edgeCheck, 700)
+            postDelayed(edgeCheck, 600)
         }
+    }
+
+    /** The bottom edge of the gesture area the system reports (0 with button navigation): another way to tell that the phone uses gestures. */
+    var gestureInset = 0
+        private set
+
+    /**
+     * Stronger way (D122): bottom padding or margin that some parent of this view got from the system (the strip of the gesture bar) is taken away, so this view can
+     * grow into the strip. Everything is put back when it is switched off.
+     */
+    var neutralizeBars: Boolean = false
+        set(v) {
+            if (field == v) return
+            field = v
+            if (v) post(neutralize) else restoreBars()
+        }
+    private val savedBars = HashMap<View, IntArray>()
+    private val neutralize: Runnable = Runnable {
+        if (!neutralizeBars) return@Runnable
+        var changed = false
+        var v: View? = parent as? View
+        while (v != null) {
+            val lp = v.layoutParams as? ViewGroup.MarginLayoutParams
+            if (v.paddingBottom != 0 || (lp != null && lp.bottomMargin != 0)) {
+                if (!savedBars.containsKey(v)) savedBars[v] = intArrayOf(v.paddingBottom, lp?.bottomMargin ?: 0)
+                if (v.paddingBottom != 0) v.setPadding(v.paddingLeft, v.paddingTop, v.paddingRight, 0)
+                if (lp != null && lp.bottomMargin != 0) {
+                    lp.bottomMargin = 0
+                    v.layoutParams = lp
+                }
+                changed = true
+            }
+            v = v.parent as? View
+        }
+        if (changed) requestLayout()
+    }
+
+    private fun restoreBars() {
+        removeCallbacks(neutralize)
+        for ((v, saved) in savedBars) {
+            v.setPadding(v.paddingLeft, v.paddingTop, v.paddingRight, saved[0])
+            val lp = v.layoutParams as? ViewGroup.MarginLayoutParams
+            if (lp != null) {
+                lp.bottomMargin = saved[1]
+                v.layoutParams = lp
+            }
+        }
+        savedBars.clear()
     }
 
     @Suppress("DEPRECATION")
@@ -248,23 +300,30 @@ class ModeHost(context: Context, private val palette: () -> KeyboardView.Palette
     override fun onApplyWindowInsets(insets: WindowInsets): WindowInsets {
         val t: Int
         val b: Int
+        val g: Int
         if (android.os.Build.VERSION.SDK_INT >= 30) {
             val i = insets.getInsets(WindowInsets.Type.systemBars())
             t = i.top
             b = i.bottom
+            g = insets.getInsets(WindowInsets.Type.systemGestures()).bottom
         } else {
             t = insets.systemWindowInsetTop
             b = insets.systemWindowInsetBottom
+            g = if (android.os.Build.VERSION.SDK_INT >= 29) insets.systemGestureInsets.bottom else 0
         }
-        if (t != sysTop || b != sysBottom) {
+        if (t != sysTop || b != sysBottom || g != gestureInset) {
             sysTop = t
             sysBottom = b
+            gestureInset = g
             if (mode == KeyboardMode.FLOATING) requestLayout()
+            listener?.onInsetsChanged()
         }
+        if (neutralizeBars) post(neutralize) // the system may have put the strip's padding back
         return super.onApplyWindowInsets(insets)
     }
 
     override fun onDetachedFromWindow() {
+        restoreBars()
         abortGestures()
         settle()
         removeCallbacks(refreshInsets)
@@ -347,6 +406,7 @@ class ModeHost(context: Context, private val palette: () -> KeyboardView.Palette
         when {
             mode == KeyboardMode.FLOATING -> {
                 updateMargins(h)
+                if (neutralizeBars) post(neutralize)
                 val cw = card.measuredWidth
                 val ch = card.measuredHeight
                 val room = max(0, h - topInset - bottomInset)

@@ -787,9 +787,22 @@ class MonsoonIme : InputMethodService(), KeyboardView.Listener {
 
         override fun fullHeight(): Int = keyboard?.normalHeight() ?: 0
 
-        override fun onEdgeFailed() {
-            Prefs.setGestureSpace(this@MonsoonIme, false) // this phone does not let the window reach the bottom: the setting turns itself off
-            applyGestureSpace()
+        override fun onEdgeFailed(info: String) {
+            if (gestureStage < 2) { // the first set of changes did not make the window reach the bottom: add the stronger ones
+                gestureStage = 2
+                applyGestureLevers()
+                val h = host
+                h?.edgeToEdge = false
+                h?.edgeToEdge = true // look again
+            } else {
+                Prefs.setGestureSpace(this@MonsoonIme, false) // this phone does not let the window reach the bottom: the setting turns itself off
+                applyGestureSpace()
+                Toast.makeText(this@MonsoonIme, getString(R.string.modes_edge_failed, info), Toast.LENGTH_LONG).show()
+            }
+        }
+
+        override fun onInsetsChanged() {
+            if (mode == KeyboardMode.FLOATING) applyGestureSpace() // now it may be known that the phone uses gestures
         }
     }
 
@@ -857,27 +870,71 @@ class MonsoonIme : InputMethodService(), KeyboardView.Listener {
     // ---- the strip at the bottom with gesture navigation (D121)
 
     private var origFitTypes: Int? = null
+    private var origNoLimits: Boolean? = null
+    private var origInsetDecor: Boolean? = null
+    private var changedDecorFits = false
+    private var gestureStage = 0 // 0 = as the service made the window, 1 = the navigation bar part of it is let go, 2 = stronger (no limits, parents' strip padding removed)
 
     /** Floating keyboard + gesture navigation + the setting on: the window may reach the very bottom of the screen (there is no button bar to stay above). */
     private fun wantsGestureSpace(): Boolean =
-        Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && mode == KeyboardMode.FLOATING && Prefs.gestureSpace(this) && GestureNav.isOn(this)
+        Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && mode == KeyboardMode.FLOATING && Prefs.gestureSpace(this) &&
+            (GestureNav.isOn(this) || (host?.gestureInset ?: 0) > 0) // the setting, or the system reporting a gesture area at the bottom
 
-    /**
-     * The service asks the system to keep the window out of the navigation bar area (`fitInsetsTypes`). While [wantsGestureSpace] that part is switched off, so the
-     * window grows into the strip; otherwise it is put back as the service had it. `ModeHost` checks that the window really got there and gives notice if not.
-     */
+    /** Switch the way the window reaches the bottom on or off as [wantsGestureSpace] says; the first look at the result is `ModeHost.edgeCheck`'s. */
     private fun applyGestureSpace() {
         val on = wantsGestureSpace()
-        host?.edgeToEdge = on
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return
-        val w = window?.window ?: return
-        val lp = w.attributes
-        val orig = origFitTypes ?: lp.fitInsetsTypes.also { origFitTypes = it }
-        val target = if (on) orig and WindowInsets.Type.navigationBars().inv() else orig
-        if (lp.fitInsetsTypes != target) {
-            lp.fitInsetsTypes = target
-            w.attributes = lp
+        val stage = if (on) maxOf(1, gestureStage) else 0
+        if (stage != gestureStage || (on != (host?.edgeToEdge ?: false))) {
+            gestureStage = stage
+            applyGestureLevers()
         }
+        host?.edgeToEdge = on
+    }
+
+    /**
+     * What is changed on the keyboard window for [gestureStage] (D121, D122); everything is put back at stage 0.
+     * Stage 1: the service's "stay out of the navigation bar" (`fitInsetsTypes`), the decor's "fit the content to the insets", the old "layout as if the navigation bar
+     * were hidden" flag and the "inset decor" window flag. Stage 2 adds "no limits" and lets `ModeHost` take the strip's padding off its parents.
+     */
+    @Suppress("DEPRECATION")
+    private fun applyGestureLevers() {
+        val w = window?.window ?: return
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return
+        val stage = gestureStage
+        val lp = w.attributes
+        var changed = false
+        val orig = origFitTypes ?: lp.fitInsetsTypes.also { origFitTypes = it }
+        val wantFit = if (stage >= 1) orig and WindowInsets.Type.navigationBars().inv() else orig
+        if (lp.fitInsetsTypes != wantFit) {
+            lp.fitInsetsTypes = wantFit
+            changed = true
+        }
+        val noLimits = WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS
+        val insetDecor = WindowManager.LayoutParams.FLAG_LAYOUT_INSET_DECOR
+        val hadNoLimits = origNoLimits ?: ((lp.flags and noLimits) != 0).also { origNoLimits = it }
+        val hadInsetDecor = origInsetDecor ?: ((lp.flags and insetDecor) != 0).also { origInsetDecor = it }
+        val wantNoLimits = if (stage >= 2) true else hadNoLimits
+        val wantInsetDecor = if (stage >= 1) false else hadInsetDecor
+        var flags = lp.flags
+        flags = if (wantNoLimits) flags or noLimits else flags and noLimits.inv()
+        flags = if (wantInsetDecor) flags or insetDecor else flags and insetDecor.inv()
+        if (flags != lp.flags) {
+            lp.flags = flags
+            changed = true
+        }
+        if (changed) w.attributes = lp
+        if (stage >= 1) {
+            w.setDecorFitsSystemWindows(false)
+            changedDecorFits = true
+        } else if (changedDecorFits) {
+            w.setDecorFitsSystemWindows(true)
+            changedDecorFits = false
+        }
+        val d = w.decorView
+        val vis = d.systemUiVisibility
+        val want = if (stage >= 1) vis or View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION else vis and View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION.inv()
+        if (want != vis) d.systemUiVisibility = want
+        host?.neutralizeBars = stage >= 2
     }
 
     /**
