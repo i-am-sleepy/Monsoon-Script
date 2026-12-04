@@ -41,22 +41,21 @@ class ModeGeometryTest {
         assertEquals(ModeGeometry.minScale(1080, density), ModeGeometry.cornerScale(-50f, -50f, 750f, 1080, density), 0f) // finger across the anchor: smallest
     }
 
-    @Test fun aDropNearAnEdgeOrTheMiddleSnapsAndSaysSo() {
-        val s = ModeGeometry.snap(20, 400, 800, 600, 1080, 2000, 60) // 280 free wide: edges 0 and 280, middle 140
-        assertEquals(0, s.left)
-        assertTrue(s.x)
-        assertEquals(400, s.top)
-        assertTrue(!s.y)
-        val mid = ModeGeometry.snap(150, 1390, 800, 600, 1080, 2000, 60) // 1400 free high: the bottom is 1400
-        assertEquals(140, mid.left)
-        assertTrue(mid.x)
-        assertEquals(1400, mid.top)
-        assertTrue(mid.y)
-        val none = ModeGeometry.snap(70, 700, 800, 600, 1080, 2000, 60)
-        assertTrue(!none.x && !none.y)
-        assertEquals(70, none.left)
-        assertEquals(700, none.top)
-        assertTrue(!ModeGeometry.snap(0, 0, 1080, 600, 1080, 2000, 60).x) // as wide as the room: nothing to snap sideways
+    @Test fun onlyTheSidesSnapEverywhereElseTheCardStaysPut() {
+        assertEquals(0, ModeGeometry.snapSide(20, 800, 1080, 60)) // 280 free: the left edge is 20 away
+        assertEquals(280, ModeGeometry.snapSide(250, 800, 1080, 60)) // the right edge is 30 away
+        assertEquals(null, ModeGeometry.snapSide(140, 800, 1080, 60)) // the middle is NOT special any more (D118)
+        assertEquals(null, ModeGeometry.snapSide(100, 800, 1080, 60))
+        assertEquals(null, ModeGeometry.snapSide(0, 1080, 1080, 60)) // as wide as the room: nothing to dock to
+        assertEquals(0, ModeGeometry.snapSide(30, 1000, 1080, 100)) // 80 free: both sides are near, the nearer wins
+        assertEquals(80, ModeGeometry.snapSide(50, 1000, 1080, 100))
+    }
+
+    @Test fun pushingPastTheBottomNeedsRealPushing() {
+        assertTrue(!ModeGeometry.pushedPastBottom(1000f, 1000f, 60f)) // just reaching the bottom does not count
+        assertTrue(!ModeGeometry.pushedPastBottom(1050f, 1000f, 60f))
+        assertTrue(ModeGeometry.pushedPastBottom(1060f, 1000f, 60f))
+        assertTrue(ModeGeometry.pushedPastBottom(1400f, 1000f, 60f))
     }
 
     @Test fun savedModesComeBackAndUnknownOnesFallBackToNormal() {

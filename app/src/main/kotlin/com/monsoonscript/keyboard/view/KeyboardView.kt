@@ -300,6 +300,15 @@ class KeyboardView(context: Context) : View(context) {
     /** The height this view measures to with the strip shown; the emoji panel takes the same height so the window does not jump. */
     fun desiredHeight(): Int = (stripHeight() + currentRowH() * rowSlots() + padTop + padBottom).toInt()
 
+    /** What [desiredHeight] would be at scale [s] (1 = the full keyboard): the preview of "back to the full keyboard" needs it while the floating one is smaller. */
+    fun desiredHeightAtScale(s: Float): Int {
+        val keep = kbScale
+        kbScale = s.coerceIn(0.3f, 1f)
+        val h = desiredHeight()
+        kbScale = keep
+        return h
+    }
+
     /**
      * [theme]: 0 follow the phone, 1 light, 2 dark. [emojiKey] puts a smiley key right of ?123 / ABC on every page. [numberRow] adds the digits row above the letters (the symbol pages keep the same total
      * height with taller keys). [heightPortrait] / [heightLandscape] are percent of the standard key height, [keyGapDp] the space between keys.

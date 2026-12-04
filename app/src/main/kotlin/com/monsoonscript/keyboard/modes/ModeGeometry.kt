@@ -56,42 +56,20 @@ object ModeGeometry {
         return clampScale(max(sw, sh), totalPx, density)
     }
 
-    /** Where a dropped card lands: [left] / [top] in pixels, [x] / [y] true when that axis snapped to something (and the preview shows it). */
-    class Snap(val left: Int, val top: Int, val x: Boolean, val y: Boolean)
-
     /**
-     * A card of [cw] x [ch] dropped with its corner at ([left], [top]) inside a room of [roomW] x [roomH] snaps to the left edge, the middle or the right edge, and to the
-     * top or the bottom, when it is within [snapPx] of one.
+     * A card dropped with its left edge at [left] docks to the left or the right edge of a room [roomW] wide when it is within [snapPx] of that edge: the left edge
+     * it ends at, or null (it stays exactly where it is). Only the sides snap (D118): everywhere else a floating keyboard stays where it is put.
      */
-    fun snap(left: Int, top: Int, cw: Int, ch: Int, roomW: Int, roomH: Int, snapPx: Int): Snap {
-        val freeW = max(0, roomW - cw)
-        val freeH = max(0, roomH - ch)
-        var sx = left
-        var gotX = false
-        if (freeW > 0) {
-            var best = snapPx + 1
-            for (c in intArrayOf(0, freeW / 2, freeW)) {
-                val d = kotlin.math.abs(left - c)
-                if (d <= snapPx && d < best) {
-                    best = d
-                    sx = c
-                    gotX = true
-                }
-            }
-        }
-        var sy = top
-        var gotY = false
-        if (freeH > 0) {
-            var best = snapPx + 1
-            for (c in intArrayOf(0, freeH)) {
-                val d = kotlin.math.abs(top - c)
-                if (d <= snapPx && d < best) {
-                    best = d
-                    sy = c
-                    gotY = true
-                }
-            }
-        }
-        return Snap(sx, sy, gotX, gotY)
+    fun snapSide(left: Int, cw: Int, roomW: Int, snapPx: Int): Int? {
+        val free = roomW - cw
+        if (free <= 0) return null
+        val toLeft = left
+        val toRight = free - left
+        if (toLeft <= snapPx && toLeft <= toRight) return 0
+        if (toRight <= snapPx) return free
+        return null
     }
+
+    /** The finger wants the card at [wantTop] but it may not go lower than [maxTop]: pushing [pushPx] or more past it is "pushing at the bottom". */
+    fun pushedPastBottom(wantTop: Float, maxTop: Float, pushPx: Float): Boolean = wantTop >= maxTop + pushPx
 }

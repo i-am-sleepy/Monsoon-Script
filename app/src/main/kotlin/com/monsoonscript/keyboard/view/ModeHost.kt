@@ -3,12 +3,15 @@ package com.monsoonscript.keyboard.view
 import android.content.Context
 import android.content.res.Configuration
 import android.graphics.Canvas
+import android.animation.ValueAnimator
 import android.graphics.Outline
+import android.graphics.Path
 import android.graphics.Paint
 import android.graphics.Rect
 import android.graphics.RectF
 import android.os.SystemClock
 import android.view.Gravity
+import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewConfiguration
@@ -45,8 +48,11 @@ class ModeHost(context: Context, private val palette: () -> KeyboardView.Palette
         /** A drag, a dock or a resize ended: save these (scale, x, y fractions). */
         fun onFloatSaved(scale: Float, x: Float, y: Float)
 
-        /** A button of the floating bar or the side column asks for another mode. */
+        /** A button of the floating bar or the side column asks for another mode (or the card was held at the bottom and let go: the full keyboard). */
         fun onPickMode(mode: KeyboardMode)
+
+        /** The height in pixels the full (unscaled) keyboard has: the preview of "back to the full keyboard". */
+        fun fullHeight(): Int
     }
 
     var listener: Listener? = null
@@ -89,8 +95,15 @@ class ModeHost(context: Context, private val palette: () -> KeyboardView.Palette
     private var dragLeft0 = 0
     private var dragTop0 = 0
     private var slideTarget: IntArray? = null // where the card is sliding to (left, top), until it arrives
-    private val ghost = RectF() // the preview of where a drop lands
+    private val ghost = RectF() // the preview of where a drop lands: a side edge, or the full keyboard
     private var ghostOn = false
+    private var ghostAlpha = 0f
+    private var ghostAnim: ValueAnimator? = null
+    private var fullArmed = false // the card was pushed against the bottom and held: letting go makes the full keyboard
+    private var holdPending = false
+    private var holdDx = 0f
+    private var holdDy = 0f
+    private val bottomHold = Runnable { armFull() }
     private val refreshInsets = Runnable { requestLayout() }
 
     private val card = Card(context)
@@ -167,7 +180,7 @@ class ModeHost(context: Context, private val palette: () -> KeyboardView.Palette
         card.translationY = 0f
         gestureActive = false
         resizeCorner = -1
-        ghostOn = false
+        clearHold()
         mode = m
         val floating = m == KeyboardMode.FLOATING
         bar.visibility = if (floating) VISIBLE else GONE
@@ -226,7 +239,7 @@ class ModeHost(context: Context, private val palette: () -> KeyboardView.Palette
             endResize()
         } else if (gestureActive) {
             gestureActive = false
-            ghostOn = false
+            clearHold()
             commit(card.left + card.translationX.roundToInt(), card.top + card.translationY.roundToInt())
         }
     }
@@ -312,15 +325,15 @@ class ModeHost(context: Context, private val palette: () -> KeyboardView.Palette
         return r
     }
 
-    /** The preview of where a dropped card lands, under the card. */
+    /** The preview of where a dropped card lands (a side edge) or of the full keyboard (held at the bottom), under the card. */
     override fun dispatchDraw(canvas: Canvas) {
         if (ghostOn && mode == KeyboardMode.FLOATING) {
             val p = palette()
             val accent = p?.accent ?: 0xFF4488FF.toInt()
             val radius = dp(CARD_RADIUS_DP)
-            fill.color = (accent and 0x00FFFFFF) or 0x30000000
+            fill.color = (accent and 0x00FFFFFF) or ((0x30 * ghostAlpha).toInt() shl 24)
             canvas.drawRoundRect(ghost, radius, radius, fill)
-            line.color = (accent and 0x00FFFFFF) or 0xE0000000.toInt()
+            line.color = (accent and 0x00FFFFFF) or ((0xE0 * ghostAlpha).toInt() shl 24)
             line.strokeWidth = dp(2f)
             tmp.set(ghost.left + dp(1f), ghost.top + dp(1f), ghost.right - dp(1f), ghost.bottom - dp(1f))
             canvas.drawRoundRect(tmp, radius, radius, line)
@@ -378,37 +391,120 @@ class ModeHost(context: Context, private val palette: () -> KeyboardView.Palette
         requestLayout() // the system hears that the whole window takes touches now
     }
 
-    /** Move the card by ([dx], [dy]) pixels from where the drag began: a translation only, so nothing is laid out again. Shows where a drop would land. */
+    /** Show (or move) the preview rectangle; it fades in when it first appears. */
+    private fun showGhost(l: Float, t: Float, r: Float, b: Float) {
+        ghost.set(l, t, r, b)
+        if (!ghostOn) {
+            ghostOn = true
+            ghostAnim?.cancel()
+            ghostAlpha = 0f
+            ghostAnim = ValueAnimator.ofFloat(0f, 1f).apply {
+                duration = 140L
+                addUpdateListener {
+                    ghostAlpha = it.animatedValue as Float
+                    invalidate()
+                }
+                start()
+            }
+        }
+        invalidate()
+    }
+
+    private fun hideGhost() {
+        if (!ghostOn) return
+        ghostAnim?.cancel()
+        ghostAnim = null
+        ghostOn = false
+        ghostAlpha = 0f
+        invalidate()
+    }
+
+    /** Forget everything a drag was waiting for: the bottom hold, the preview, the faded card. */
+    private fun clearHold() {
+        removeCallbacks(bottomHold)
+        holdPending = false
+        if (fullArmed) {
+            fullArmed = false
+            card.animate().cancel()
+            card.alpha = 1f
+        }
+        hideGhost()
+    }
+
+    /** The card was pushed against the bottom and held still: show the full keyboard it will turn into. */
+    private fun armFull() {
+        if (!gestureActive || fullArmed || mode != KeyboardMode.FLOATING) return
+        fullArmed = true
+        hideGhost()
+        val fh = (listener?.fullHeight() ?: 0).let { if (it > 0) it else card.height }
+        val r = dp(CARD_RADIUS_DP)
+        showGhost(-r, (height - fh).toFloat(), width + r, height + r) // only its top corners are on the screen
+        card.animate().cancel()
+        card.animate().alpha(0.5f).setDuration(140L).start()
+        performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+    }
+
+    private fun disarmFull() {
+        if (!fullArmed) return
+        fullArmed = false
+        hideGhost()
+        card.animate().cancel()
+        card.animate().alpha(1f).setDuration(140L).start()
+    }
+
+    /**
+     * Move the card by ([dx], [dy]) pixels from where the drag began: a translation only, so nothing is laid out again, and the card goes exactly where the finger
+     * takes it (D118: no grid). Only two things are special: close to the left or right edge a preview shows the dock; pushed against the bottom and held, a preview
+     * of the full keyboard shows.
+     */
     private fun dragBy(dx: Float, dy: Float) {
         val total = width
         val cw = card.width
         val ch = card.height
+        val wantTop = dragTop0 + dy
+        val maxTop = (topInset + max(0, roomH() - ch)).toFloat()
         val left = (dragLeft0 + dx).coerceIn(0f, max(0, total - cw).toFloat())
-        val top = (dragTop0 + dy).coerceIn(topInset.toFloat(), (topInset + max(0, roomH() - ch)).toFloat())
+        val top = wantTop.coerceIn(topInset.toFloat(), maxTop)
         card.translationX = left - card.left
         card.translationY = top - card.top
-        val snap = ModeGeometry.snap(left.roundToInt(), (top - topInset).roundToInt(), cw, ch, total, roomH(), dp(SNAP_DP).toInt())
-        val on = snap.x || snap.y
-        if (on) {
-            ghost.set(snap.left.toFloat(), (snap.top + topInset).toFloat(), (snap.left + cw).toFloat(), (snap.top + topInset + ch).toFloat())
+        if (ModeGeometry.pushedPastBottom(wantTop, maxTop, dp(PUSH_DP))) {
+            val moved = abs(dx - holdDx) > dp(HOLD_TOLERANCE_DP) || abs(dy - holdDy) > dp(HOLD_TOLERANCE_DP)
+            if (!holdPending || moved) { // (re)start the wait: it counts only while the finger stays put
+                disarmFull()
+                removeCallbacks(bottomHold)
+                holdDx = dx
+                holdDy = dy
+                holdPending = true
+                postDelayed(bottomHold, HOLD_MS)
+            }
+        } else if (holdPending || fullArmed) {
+            removeCallbacks(bottomHold)
+            holdPending = false
+            disarmFull()
         }
-        if (on != ghostOn || on) {
-            ghostOn = on
-            invalidate()
+        if (!fullArmed) {
+            val side = ModeGeometry.snapSide(left.roundToInt(), cw, total, dp(SNAP_DP).toInt())
+            if (side != null) showGhost(side.toFloat(), top, (side + cw).toFloat(), top + ch) else hideGhost()
         }
     }
 
     private fun endDrag() {
         if (!gestureActive) return
+        removeCallbacks(bottomHold)
+        holdPending = false
+        gestureActive = false
+        if (fullArmed) { // held at the bottom, let go: back to the full keyboard
+            fullArmed = false
+            hideGhost()
+            listener?.onPickMode(KeyboardMode.NORMAL)
+            return
+        }
         val cw = card.width
-        val ch = card.height
         val left = card.left + card.translationX.roundToInt()
         val top = card.top + card.translationY.roundToInt()
-        val snap = ModeGeometry.snap(left, top - topInset, cw, ch, width, roomH(), dp(SNAP_DP).toInt())
-        gestureActive = false
-        ghostOn = false
-        invalidate()
-        slideTo(snap.left, snap.top + topInset)
+        val side = ModeGeometry.snapSide(left, cw, width, dp(SNAP_DP).toInt())
+        hideGhost()
+        if (side == null) commit(left, top) else slideTo(side, top) // free everywhere except the sides
     }
 
     /** Slide the card to ([left], [top]) in this view's pixels, then keep that as its place. */
@@ -632,24 +728,40 @@ class ModeHost(context: Context, private val palette: () -> KeyboardView.Palette
         }
     }
 
-    /** One grip in a corner of the floating keyboard: drag it like the corner of a window. */
+    /** One grip in a corner of the floating keyboard: an arc that follows the card's rounded corner; drag it like the corner of a window. */
     private inner class CornerHandle(context: Context, private val corner: Int) : View(context) {
         private var pressed = false
+        private val arc = Path()
+        private val arcRect = RectF()
 
         override fun onDraw(c: Canvas) {
             val p = palette() ?: return
             line.color = if (pressed) p.accent else (p.textMuted and 0x00FFFFFF) or 0xCC000000.toInt()
-            line.strokeWidth = dp(2.4f)
-            val m = dp(6f)
-            val len = dp(11f)
+            line.strokeWidth = dp(2.6f)
+            val round = dp(CARD_RADIUS_DP)
+            val r = round - dp(5f) // a little inside the card's edge, concentric with its corner
+            val tail = dp(5f)
             val left = corner == CORNER_TL || corner == CORNER_BL
             val top = corner == CORNER_TL || corner == CORNER_TR
-            val x = if (left) m else width - m
-            val y = if (top) m else height - m
-            val sx = if (left) len else -len
-            val sy = if (top) len else -len
-            c.drawLine(x, y, x + sx, y, line) // two short strokes that make the corner of a frame
-            c.drawLine(x, y, x, y + sy, line)
+            val cx = if (left) round else width - round
+            val cy = if (top) round else height - round
+            arcRect.set(cx - r, cy - r, cx + r, cy + r)
+            arc.reset()
+            when (corner) {
+                CORNER_TL -> {
+                    arc.moveTo(cx - r, cy + tail); arc.lineTo(cx - r, cy); arc.arcTo(arcRect, 180f, 90f); arc.lineTo(cx + tail, cy - r)
+                }
+                CORNER_TR -> {
+                    arc.moveTo(cx - tail, cy - r); arc.lineTo(cx, cy - r); arc.arcTo(arcRect, 270f, 90f); arc.lineTo(cx + r, cy + tail)
+                }
+                CORNER_BL -> {
+                    arc.moveTo(cx + tail, cy + r); arc.lineTo(cx, cy + r); arc.arcTo(arcRect, 90f, 90f); arc.lineTo(cx - r, cy - tail)
+                }
+                else -> {
+                    arc.moveTo(cx + r, cy - tail); arc.lineTo(cx + r, cy); arc.arcTo(arcRect, 0f, 90f); arc.lineTo(cx - tail, cy + r)
+                }
+            }
+            c.drawPath(arc, line)
         }
 
         override fun onTouchEvent(e: MotionEvent): Boolean {
@@ -753,7 +865,10 @@ class ModeHost(context: Context, private val palette: () -> KeyboardView.Palette
         private const val FOOTER_DP = 16f
         private const val CORNER_W_DP = 36f
         private const val CARD_RADIUS_DP = 16f
-        private const val SNAP_DP = 28f
+        private const val SNAP_DP = 24f
+        private const val PUSH_DP = 20f // how far past the bottom the finger must push
+        private const val HOLD_MS = 650L // how long it must stay there
+        private const val HOLD_TOLERANCE_DP = 12f // a finger this still counts as staying put
         private const val SLIDE_MS = 180L
         private const val ENTRY_MS = 170L
     }

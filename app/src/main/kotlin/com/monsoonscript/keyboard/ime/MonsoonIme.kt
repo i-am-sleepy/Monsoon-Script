@@ -781,6 +781,8 @@ class MonsoonIme : InputMethodService(), KeyboardView.Listener {
         }
 
         override fun onPickMode(mode: KeyboardMode) = applyMode(mode, save = true)
+
+        override fun fullHeight(): Int = keyboard?.desiredHeightAtScale(1f) ?: 0
     }
 
     /** Switch the keyboard to [m] (and remember it when [save]); safe to call again with the same mode, e.g. for a freshly built input view. */
