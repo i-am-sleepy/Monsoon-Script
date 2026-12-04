@@ -21,6 +21,15 @@ object ModeGeometry {
     const val FLOAT_DEFAULT_X = 0.5f
     const val FLOAT_DEFAULT_Y = 1f
 
+    /**
+     * The width a "full" keyboard has for the sizes of the modes (D119): the window width in portrait, but in landscape the PORTRAIT width (the phone's short side,
+     * [smallestWidthDp] from the configuration), so a floating or one-handed keyboard is the same size in both orientations instead of a stretched landscape one.
+     */
+    fun referenceWidth(totalPx: Int, smallestWidthDp: Int, density: Float): Int {
+        val short = (smallestWidthDp * density).roundToInt()
+        return if (short <= 0) totalPx else min(totalPx, short)
+    }
+
     /** Width in pixels of the keyboard in one-handed mode. */
     fun oneHandedWidth(total: Int): Int = (total * ONE_HANDED_FRACTION).roundToInt()
 

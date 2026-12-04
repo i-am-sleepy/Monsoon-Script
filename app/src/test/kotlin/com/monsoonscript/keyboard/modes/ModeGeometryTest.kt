@@ -58,6 +58,16 @@ class ModeGeometryTest {
         assertTrue(ModeGeometry.pushedPastBottom(1400f, 1000f, 60f))
     }
 
+    @Test fun landscapeUsesThePortraitWidthForTheSizesOfTheModes() {
+        assertEquals(1080, ModeGeometry.referenceWidth(1080, 360, density)) // portrait: the window width
+        assertEquals(1080, ModeGeometry.referenceWidth(2340, 360, density)) // landscape: still the phone's short side
+        assertEquals(1000, ModeGeometry.referenceWidth(1000, 360, density)) // a window narrower than that: the window
+        assertEquals(2340, ModeGeometry.referenceWidth(2340, 0, density)) // unknown: the window
+        // a floating keyboard at scale .85 is the same width in both orientations
+        assertEquals(918, (ModeGeometry.referenceWidth(1080, 360, density) * 0.85f).toInt())
+        assertEquals(918, (ModeGeometry.referenceWidth(2340, 360, density) * 0.85f).toInt())
+    }
+
     @Test fun savedModesComeBackAndUnknownOnesFallBackToNormal() {
         for (m in KeyboardMode.values()) assertEquals(m, KeyboardMode.fromId(m.id))
         assertEquals(KeyboardMode.NORMAL, KeyboardMode.fromId("nonsense"))

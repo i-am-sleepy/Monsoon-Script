@@ -300,12 +300,15 @@ class KeyboardView(context: Context) : View(context) {
     /** The height this view measures to with the strip shown; the emoji panel takes the same height so the window does not jump. */
     fun desiredHeight(): Int = (stripHeight() + currentRowH() * rowSlots() + padTop + padBottom).toInt()
 
-    /** What [desiredHeight] would be at scale [s] (1 = the full keyboard): the preview of "back to the full keyboard" needs it while the floating one is smaller. */
-    fun desiredHeightAtScale(s: Float): Int {
-        val keep = kbScale
-        kbScale = s.coerceIn(0.3f, 1f)
+    /** What [desiredHeight] would be for the normal full keyboard (full scale, this orientation's own sizes): the preview of "back to the full keyboard" needs it. */
+    fun normalHeight(): Int {
+        val keepScale = kbScale
+        val keepPortrait = portraitMetrics
+        kbScale = 1f
+        portraitMetrics = false
         val h = desiredHeight()
-        kbScale = keep
+        kbScale = keepScale
+        portraitMetrics = keepPortrait
         return h
     }
 
@@ -333,6 +336,24 @@ class KeyboardView(context: Context) : View(context) {
 
     private fun isLandscape(): Boolean = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
 
+    /**
+     * Floating and one-handed keyboards (L14, D119) keep the sizes of the portrait keyboard in landscape too (the same key height and strip height, so the keyboard
+     * is as big as the one the owner reaches across in portrait, not a scaled-down landscape one). Off for the normal keyboard.
+     */
+    private var portraitMetrics = false
+
+    fun setPortraitMetrics(on: Boolean) {
+        if (on == portraitMetrics) return
+        portraitMetrics = on
+        cancelAll()
+        updateMetrics()
+        if (width > 0) computeLayout(width)
+        requestLayout()
+        invalidate()
+    }
+
+    private fun landscapeMetrics(): Boolean = !portraitMetrics && isLandscape()
+
     private fun rowSlots(): Int = if (numberRow) 5 else 4
 
     /**
@@ -352,13 +373,15 @@ class KeyboardView(context: Context) : View(context) {
         invalidate()
     }
 
-    private fun stripHeight(): Float = dp(if (isLandscape()) 38f else 44f) * (1f + kbScale) / 2f
+    private fun stripHeight(): Float = dp(if (landscapeMetrics()) 38f else 44f) * (1f + kbScale) / 2f
 
     /** One key row: the standard height scaled by the setting, but never so tall that the keyboard takes more than 65% of the screen. */
     private fun currentRowH(): Float {
-        val land = isLandscape()
+        val land = landscapeMetrics()
         val base = dp(if (land) 42f else 52f) * (if (land) heightLandscape else heightPortrait) / 100f
-        val room = (resources.displayMetrics.heightPixels * 0.65f - stripHeight() - padTop - padBottom) / rowSlots()
+        val dm = resources.displayMetrics
+        val screenH = if (portraitMetrics) maxOf(dm.widthPixels, dm.heightPixels) else dm.heightPixels // portrait metrics: the portrait screen height
+        val room = (screenH * 0.65f - stripHeight() - padTop - padBottom) / rowSlots()
         return minOf(base, maxOf(room, dp(30f))) * kbScale
     }
 

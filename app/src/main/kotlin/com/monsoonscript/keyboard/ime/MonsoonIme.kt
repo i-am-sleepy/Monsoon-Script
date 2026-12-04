@@ -782,7 +782,7 @@ class MonsoonIme : InputMethodService(), KeyboardView.Listener {
 
         override fun onPickMode(mode: KeyboardMode) = applyMode(mode, save = true)
 
-        override fun fullHeight(): Int = keyboard?.desiredHeightAtScale(1f) ?: 0
+        override fun fullHeight(): Int = keyboard?.normalHeight() ?: 0
     }
 
     /** Switch the keyboard to [m] (and remember it when [save]); safe to call again with the same mode, e.g. for a freshly built input view. */
@@ -793,10 +793,12 @@ class MonsoonIme : InputMethodService(), KeyboardView.Listener {
         val h = host ?: return
         val kb = keyboard ?: return
         val floating = m == KeyboardMode.FLOATING
+        kb.setPortraitMetrics(m != KeyboardMode.NORMAL) // D119: floating and one-handed keep the portrait sizes in landscape
         if (floating) {
             val land = h.landscape()
             val metrics = resources.displayMetrics
-            val s = ModeGeometry.clampScale(Prefs.floatScale(this, land), metrics.widthPixels, metrics.density)
+            val ref = ModeGeometry.referenceWidth(metrics.widthPixels, resources.configuration.smallestScreenWidthDp, metrics.density)
+            val s = ModeGeometry.clampScale(Prefs.floatScale(this, land), ref, metrics.density)
             h.setFloat(s, Prefs.floatX(this, land), Prefs.floatY(this, land))
             kb.setScale(s)
             (root as? CutoutRoot)?.setCutoutPadding(0, 0)

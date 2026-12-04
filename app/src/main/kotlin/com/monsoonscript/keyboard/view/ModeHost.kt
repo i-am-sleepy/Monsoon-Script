@@ -103,6 +103,7 @@ class ModeHost(context: Context, private val palette: () -> KeyboardView.Palette
     private var holdPending = false
     private var holdDx = 0f
     private var holdDy = 0f
+    private var pushing = false // the finger is pushing the card against the bottom: that wins over docking to a side
     private val bottomHold = Runnable { armFull() }
     private val refreshInsets = Runnable { requestLayout() }
 
@@ -189,6 +190,7 @@ class ModeHost(context: Context, private val palette: () -> KeyboardView.Palette
         sideBox.visibility = if (m.isOneHanded) VISIBLE else GONE
         card.floating = floating
         corrections = 0
+        fitTries = 0
         if (floating && animate) {
             card.alpha = 0f
             card.scaleX = 0.94f
@@ -248,6 +250,9 @@ class ModeHost(context: Context, private val palette: () -> KeyboardView.Palette
 
     private fun displayHeight(): Int = resources.displayMetrics.heightPixels
 
+    /** The width a full keyboard has: the window width in portrait, the portrait width in landscape (D119). */
+    private fun refWidth(total: Int): Int = ModeGeometry.referenceWidth(total, resources.configuration.smallestScreenWidthDp, density)
+
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val total = MeasureSpec.getSize(widthMeasureSpec)
         val hs = MeasureSpec.getSize(heightMeasureSpec)
@@ -257,15 +262,17 @@ class ModeHost(context: Context, private val palette: () -> KeyboardView.Palette
                 // the IME window is made as tall as the screen allows in this mode (MonsoonIme.applyMode), so the room the parent offers is the real room
                 var avail = if (hs > 0) min(hs, displayHeight()) else displayHeight()
                 if (heightCap in 1 until avail) avail = heightCap
-                val cardW = (total * ModeGeometry.clampScale(scale, total, density)).roundToInt()
+                val ref = refWidth(total)
+                val cardW = (ref * ModeGeometry.clampScale(scale, ref, density)).roundToInt()
                 card.measure(MeasureSpec.makeMeasureSpec(cardW, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(max(1, avail - topInset - bottomInset), MeasureSpec.AT_MOST))
                 setMeasuredDimension(total, avail)
             }
             mode.isOneHanded -> {
-                val kbW = ModeGeometry.oneHandedWidth(total)
+                val ref = refWidth(total) // in landscape the keyboard is as wide as in portrait; the rest of the window stays empty (D119)
+                val kbW = ModeGeometry.oneHandedWidth(ref)
                 card.measure(MeasureSpec.makeMeasureSpec(kbW, MeasureSpec.EXACTLY), childH)
                 val h = card.measuredHeight
-                sideBox.measure(MeasureSpec.makeMeasureSpec(total - kbW, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(h, MeasureSpec.EXACTLY))
+                sideBox.measure(MeasureSpec.makeMeasureSpec(ref - kbW, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(h, MeasureSpec.EXACTLY))
                 setMeasuredDimension(total, h)
             }
             else -> {
@@ -298,6 +305,8 @@ class ModeHost(context: Context, private val palette: () -> KeyboardView.Palette
                 if (!gestureActive) {
                     removeCallbacks(checkWindow)
                     postDelayed(checkWindow, 400)
+                    removeCallbacks(fitCard)
+                    post(fitCard)
                 }
             }
             mode.isOneHanded -> {
@@ -306,9 +315,9 @@ class ModeHost(context: Context, private val palette: () -> KeyboardView.Palette
                 if (mode == KeyboardMode.ONE_HANDED_LEFT) {
                     card.layout(0, 0, kbW, card.measuredHeight)
                     sideBox.layout(kbW, 0, kbW + sideW, h)
-                } else {
-                    sideBox.layout(0, 0, sideW, h)
-                    card.layout(sideW, 0, sideW + kbW, card.measuredHeight)
+                } else { // hugging the right edge: [empty][side column][keyboard]
+                    card.layout(total - kbW, 0, total, card.measuredHeight)
+                    sideBox.layout(total - kbW - sideW, 0, total - kbW, h)
                 }
             }
             else -> card.layout(0, 0, card.measuredWidth, card.measuredHeight)
@@ -355,6 +364,26 @@ class ModeHost(context: Context, private val palette: () -> KeyboardView.Palette
         }
     }
 
+    /**
+     * A floating keyboard that is taller than the room it has (landscape, a number row): make it smaller until it fits, a few steps at most. Not saved as the
+     * owner's size (only a drag or a resize saves).
+     */
+    private val fitCard = Runnable {
+        if (mode != KeyboardMode.FLOATING || gestureActive || fitTries >= 6) return@Runnable
+        val room = roomH()
+        val ch = card.measuredHeight
+        val fixed = dp(BAR_DP + FOOTER_DP)
+        if (room <= fixed || ch <= room + 2 || ch <= fixed) return@Runnable
+        val s = ModeGeometry.clampScale(scale * (room - fixed) / (ch - fixed), refWidth(width), density)
+        if (s < scale - 0.005f) {
+            fitTries++
+            scale = s
+            listener?.onScaleLive(s)
+            requestLayout()
+        }
+    }
+    private var fitTries = 0
+
     // ------------------------------------------------------------------ touchable region
 
     /** What the IME service tells Android about touches for this window: [TOUCH_DEFAULT] = as usual, [TOUCH_REGION] = only [out], [TOUCH_FRAME] = the whole window. */
@@ -386,6 +415,7 @@ class ModeHost(context: Context, private val palette: () -> KeyboardView.Palette
     private fun beginDrag() {
         settle()
         gestureActive = true
+        pushing = false
         dragLeft0 = card.left
         dragTop0 = card.top
         requestLayout() // the system hears that the whole window takes touches now
@@ -467,7 +497,8 @@ class ModeHost(context: Context, private val palette: () -> KeyboardView.Palette
         val top = wantTop.coerceIn(topInset.toFloat(), maxTop)
         card.translationX = left - card.left
         card.translationY = top - card.top
-        if (ModeGeometry.pushedPastBottom(wantTop, maxTop, dp(PUSH_DP))) {
+        pushing = ModeGeometry.pushedPastBottom(wantTop, maxTop, dp(PUSH_DP))
+        if (pushing) {
             val moved = abs(dx - holdDx) > dp(HOLD_TOLERANCE_DP) || abs(dy - holdDy) > dp(HOLD_TOLERANCE_DP)
             if (!holdPending || moved) { // (re)start the wait: it counts only while the finger stays put
                 disarmFull()
@@ -483,7 +514,7 @@ class ModeHost(context: Context, private val palette: () -> KeyboardView.Palette
             disarmFull()
         }
         if (!fullArmed) {
-            val side = ModeGeometry.snapSide(left.roundToInt(), cw, total, dp(SNAP_DP).toInt())
+            val side = if (pushing) null else ModeGeometry.snapSide(left.roundToInt(), cw, total, dp(SNAP_DP).toInt()) // pushing at the bottom: no dock preview
             if (side != null) showGhost(side.toFloat(), top, (side + cw).toFloat(), top + ch) else hideGhost()
         }
     }
@@ -502,7 +533,8 @@ class ModeHost(context: Context, private val palette: () -> KeyboardView.Palette
         val cw = card.width
         val left = card.left + card.translationX.roundToInt()
         val top = card.top + card.translationY.roundToInt()
-        val side = ModeGeometry.snapSide(left, cw, width, dp(SNAP_DP).toInt())
+        val side = if (pushing) null else ModeGeometry.snapSide(left, cw, width, dp(SNAP_DP).toInt()) // let go while pushing at the bottom: stays where it is, no dock
+        pushing = false
         hideGhost()
         if (side == null) commit(left, top) else slideTo(side, top) // free everywhere except the sides
     }
@@ -570,7 +602,7 @@ class ModeHost(context: Context, private val palette: () -> KeyboardView.Palette
         val y = rawY - resizeHostY
         val dx = if (corner == CORNER_TL || corner == CORNER_BL) resizeAnchorX - x else x - resizeAnchorX
         val dy = if (corner == CORNER_TL || corner == CORNER_TR) resizeAnchorY - y else y - resizeAnchorY
-        val s = ModeGeometry.cornerScale(dx, dy, resizeHeightPerScale, width, density)
+        val s = ModeGeometry.cornerScale(dx, dy, resizeHeightPerScale, refWidth(width), density)
         if (s != scale) {
             scale = s
             listener?.onScaleLive(s)
@@ -866,9 +898,9 @@ class ModeHost(context: Context, private val palette: () -> KeyboardView.Palette
         private const val CORNER_W_DP = 36f
         private const val CARD_RADIUS_DP = 16f
         private const val SNAP_DP = 24f
-        private const val PUSH_DP = 20f // how far past the bottom the finger must push
-        private const val HOLD_MS = 650L // how long it must stay there
-        private const val HOLD_TOLERANCE_DP = 12f // a finger this still counts as staying put
+        private const val PUSH_DP = 14f // how far past the bottom the finger must push
+        private const val HOLD_MS = 500L // how long it must stay there
+        private const val HOLD_TOLERANCE_DP = 16f // a finger this still counts as staying put
         private const val SLIDE_MS = 180L
         private const val ENTRY_MS = 170L
     }
