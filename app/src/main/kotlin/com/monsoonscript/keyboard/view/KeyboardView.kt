@@ -277,6 +277,9 @@ class KeyboardView(context: Context) : View(context) {
 
     // ---------------------------------------------------------------- public API
 
+    /** The page that shows now (the IME keeps the owner's choice of letters in a number field). */
+    fun currentPage(): Int = page
+
     fun setPage(p: Int) {
         if (p == page) return
         cancelAll()
@@ -402,7 +405,7 @@ class KeyboardView(context: Context) : View(context) {
     }
 
     /** True when the digit keys type Bangla digits: the setting is on and a Bangla layout is active (English always types 0..9). */
-    private fun bnDigitsOn(): Boolean = banglaDigits && language.isBangla
+    private fun bnDigitsOn(): Boolean = banglaDigits && language.isBangla && !Layouts.isNumpad(page) // the numpad always types 0..9 (D124)
 
     /** What the user sees and types on [k] before Shift: a digit key follows the Bangla digits setting (T11), every other key its own text. */
     private fun typedOf(k: Key): String =
@@ -428,7 +431,7 @@ class KeyboardView(context: Context) : View(context) {
             }
             return h
         }
-        if (!language.isBangla) return null
+        if (!language.isBangla || Layouts.isNumpad(page)) return null // no Bangla digit hints on the numpad (D124)
         if (k.digit >= 0) return if (banglaDigits) k.text else Key.BN_DIGITS[k.digit]
         return k.bnHint
     }

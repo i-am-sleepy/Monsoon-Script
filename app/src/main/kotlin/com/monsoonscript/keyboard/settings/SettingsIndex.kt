@@ -27,6 +27,7 @@ internal object SettingsIndex {
         typing(R.string.settings_space_drag, R.string.settings_space_drag_summary),
         typing(R.string.settings_drag_delay),
         typing(R.string.settings_drag_speed),
+        typing(R.string.settings_numpad_auto, R.string.settings_numpad_auto_summary),
         typing(R.string.settings_gesture_space, R.string.settings_gesture_space_summary),
         typing(R.string.settings_modes_reset, R.string.settings_modes_reset_summary),
         typing(R.string.settings_vibration),

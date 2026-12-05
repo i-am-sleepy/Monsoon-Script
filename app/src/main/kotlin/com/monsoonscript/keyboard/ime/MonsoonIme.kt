@@ -58,6 +58,7 @@ import com.monsoonscript.keyboard.lang.PhoneticComposer
 import com.monsoonscript.keyboard.lang.avro.AvroAutoCorrect
 import com.monsoonscript.keyboard.lang.avro.AvroPhoneticConverter
 import com.monsoonscript.keyboard.layout.Layouts
+import com.monsoonscript.keyboard.layout.NumpadFields
 import com.monsoonscript.keyboard.predict.TextNorm
 import com.monsoonscript.keyboard.predict.WordTracker
 import com.monsoonscript.keyboard.prefs.Prefs
@@ -615,7 +616,14 @@ class MonsoonIme : InputMethodService(), KeyboardView.Listener {
             v.postDelayed({ ensureEmojiLoader().start(null) }, EMOJI_PRELOAD_MS)
         }
         val numeric = cls == InputType.TYPE_CLASS_NUMBER || cls == InputType.TYPE_CLASS_PHONE || cls == InputType.TYPE_CLASS_DATETIME
-        v.setPage(if (numeric) Layouts.PAGE_SYMBOLS else Layouts.PAGE_LETTERS)
+        // L15, D124: a number / phone / date / PIN field opens the numpad by itself (the setting can turn that off: then the symbols page, as before).
+        // If the owner pressed ABC in this very field and the app only restarted its input, that choice stays.
+        val numpadPage = if (Prefs.autoNumpad(this)) NumpadFields.pageFor(inputType) else NumpadFields.NONE
+        val fieldSig = "${info?.packageName}/${info?.fieldId}/$inputType"
+        val sameField = restarting && fieldSig == lastFieldSig
+        lastFieldSig = fieldSig
+        val keepChoice = sameField && numpadPage != NumpadFields.NONE && !Layouts.isNumpad(v.currentPage())
+        if (!keepChoice) v.setPage(if (numpadPage != NumpadFields.NONE) numpadPage else if (numeric) Layouts.PAGE_SYMBOLS else Layouts.PAGE_LETTERS)
         v.setLanguage(language)
         applySystemBars()
         refreshAutoCaps()
@@ -750,6 +758,8 @@ class MonsoonIme : InputMethodService(), KeyboardView.Listener {
             }
         }
     }
+
+    private var lastFieldSig = "" // which field the keyboard was started for last (L15)
 
     // ---- keyboard modes (L14, D116): the Modes (4-square) icon in the strip lists them; the cog opens the app
 

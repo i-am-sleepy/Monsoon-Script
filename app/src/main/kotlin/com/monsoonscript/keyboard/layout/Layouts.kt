@@ -11,7 +11,13 @@ object Layouts {
     const val PAGE_LETTERS = 0
     const val PAGE_SYMBOLS = 1
     const val PAGE_SYMBOLS2 = 2
-    const val PAGE_COUNT = 3
+    const val PAGE_NUMPAD = 3 // L15, D124: the numpad pages open by themselves in number / phone / date fields
+    const val PAGE_NUMPAD_PHONE = 4
+    const val PAGE_NUMPAD_DATE = 5
+    const val PAGE_COUNT = 6
+
+    /** True for the three numpad pages: they always type 0..9 (never Bangla digits) and have no letter-page features. */
+    fun isNumpad(page: Int): Boolean = page >= PAGE_NUMPAD
 
     private fun c(t: String, w: Float = 1f, hint: String? = null, bn: String? = null) = Key(Codes.CHAR, t, w, Kind.CHAR, hint, bnHint = bn)
     private fun spacer(w: Float) = Key(Codes.NONE, "", w, Kind.SPACER)
@@ -83,7 +89,25 @@ object Layouts {
         ),
     )
 
-    val pages: Array<Array<Array<Key>>> = arrayOf(letters, symbols, symbols2)
+    /**
+     * The numpads (L15, D124), Gboard style: a 3x4 grid of digits and a side column of special-colored keys, 4 columns of weight 2.5 (rows total 10 like the others).
+     * Number / PIN: the side column is backspace, minus, point, Enter; the bottom row is ABC, 0, comma. Phone: plus, then a star, a 0 and a hash row. Date / time: slash, colon, minus.
+     */
+    private fun side(t: String, hint: String? = null) = Key(Codes.CHAR, t, 2.5f, Kind.SPECIAL, hint)
+    private fun digit(t: String, hint: String? = null) = c(t, 2.5f, hint)
+    private fun numpadRows(row2: Key, row3: Key, bottom: Array<Key>): Array<Array<Key>> = arrayOf(
+        arrayOf(digit("1"), digit("2"), digit("3"), Key(Codes.BACKSPACE, "", 2.5f, Kind.SPECIAL)),
+        arrayOf(digit("4"), digit("5"), digit("6"), row2),
+        arrayOf(digit("7"), digit("8"), digit("9"), row3),
+        bottom,
+    )
+    private val abcKey = Key(Codes.LETTERS, "ABC", 2.5f, Kind.SPECIAL)
+    private val enterKey = Key(Codes.ENTER, "", 2.5f, Kind.ACTION)
+    private val numpad: Array<Array<Key>> = numpadRows(side("-"), side("."), arrayOf(abcKey, digit("0", "+"), digit(","), enterKey))
+    private val numpadPhone: Array<Array<Key>> = numpadRows(side("+"), abcKey, arrayOf(digit("*"), digit("0", "+"), digit("#"), enterKey))
+    private val numpadDate: Array<Array<Key>> = numpadRows(side("/"), side(":"), arrayOf(abcKey, digit("0"), digit("-", "."), enterKey))
+
+    val pages: Array<Array<Array<Key>>> = arrayOf(letters, symbols, symbols2, numpad, numpadPhone, numpadDate)
 
     /** The optional number row (G1.5, a setting): KeyboardView puts it above the rows of the letters page. */
     val numberRow: Array<Key> = arrayOf(c("1"), c("2"), c("3"), c("4"), c("5"), c("6"), c("7"), c("8"), c("9"), c("0"))
@@ -180,8 +204,8 @@ object Layouts {
         )
     }
 
-    private val probhatPages: Array<Array<Array<Key>>> by lazy { arrayOf(probhatLetters, symbols, symbols2) }
-    private val nationalPages: Array<Array<Array<Key>>> by lazy { arrayOf(nationalLetters, symbols, symbols2) }
+    private val probhatPages: Array<Array<Array<Key>>> by lazy { arrayOf(probhatLetters, symbols, symbols2, numpad, numpadPhone, numpadDate) }
+    private val nationalPages: Array<Array<Array<Key>>> by lazy { arrayOf(nationalLetters, symbols, symbols2, numpad, numpadPhone, numpadDate) }
 
     /** The pages for [language]: the letters page follows the layout, the two symbol pages are shared. The same array comes back every time. */
     fun pages(language: Language): Array<Array<Array<Key>>> = when (language) {

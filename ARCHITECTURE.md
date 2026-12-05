@@ -216,6 +216,9 @@ The strip's mic icon is drawn but does nothing yet. Everything else below is pla
 - `MonsoonIme`: the strip's clipboard icon -> `onClipboardKey` -> `showClipboard` (same swap as the emoji panel). `clipHost` (a `ClipPanelModel.Host`) does paste (`commitText`, no learning), copy again
   (`setPrimaryClip` with `EXTRA_NO_HISTORY`), share (chooser), edit (`ClipEditActivity`) and settings. Panel search reuses the emoji mechanism (typed text goes to the query, not the editor).
 
+## Numpad (L15, D124)
+- `layout/NumpadFields.pageFor(inputType)` picks the page (pure, tested in `NumpadTest`); `Layouts.PAGE_NUMPAD / _PHONE / _DATE` are three more pages of every language (4 rows of weight 10, side column = `Kind.SPECIAL` char keys); `KeyboardView` never swaps digits for Bangla ones there (`bnDigitsOn`, `hintOf`). `MonsoonIme.onStartInputView` sets the page and keeps the owner's ABC choice on a restart of the same field. Setting `auto_numpad` (default on).
+
 ## Keyboard modes (L14, D116)
 - `modes/KeyboardMode` (the ids that are saved), `modes/KeyboardModes.all` (the tiles of the Modes panel), `modes/ModeGeometry` (pure numbers: one-handed width 80%, floating scale limits, fraction <-> pixel, edge snapping; tested in `ModeGeometryTest`).
 - (D123) The full-keyboard preview has no timer any more: `ModeHost.dragBy` arms it at once when the finger is 10 dp past the bottom edge and disarms at 4 dp (`PUSH_DP` / `PUSH_RELEASE_DP`).

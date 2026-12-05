@@ -65,6 +65,8 @@ class SettingsPageActivity : ThemedActivity() {
             page.content.add(sliderRow(getString(R.string.settings_drag_delay), Prefs.DRAG_DELAY, SpaceDrag.DELAY_MIN, SpaceDrag.DELAY_MAX, SpaceDrag.DELAY_DEFAULT) { "${it * SpaceDrag.DELAY_UNIT_MS} ms" })
             page.content.add(sliderRow(getString(R.string.settings_drag_speed), Prefs.DRAG_SPEED, SpaceDrag.SPEED_MIN, SpaceDrag.SPEED_MAX, SpaceDrag.SPEED_DEFAULT) { it.toString() })
             page.content.add(note(getString(R.string.settings_drag_note)))
+            page.content.add(header(getString(R.string.settings_numpad_header)))
+            page.content.add(switchRow(getString(R.string.settings_numpad_auto), getString(R.string.settings_numpad_auto_summary), Prefs.AUTO_NUMPAD, true))
             page.content.add(header(getString(R.string.settings_modes_header)))
             page.content.add(note(getString(R.string.settings_modes_note)))
             page.content.add(switchRow(getString(R.string.settings_gesture_space), getString(R.string.settings_gesture_space_summary), Prefs.GESTURE_SPACE, true))
