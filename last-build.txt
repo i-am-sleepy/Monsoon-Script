@@ -1,0 +1,50 @@
+result: success
+tests: success
+run: #148 https://github.com/i-am-sleepy/Monsoon-Script/actions/runs/47512397198
+commit: d57b0d10d6eaacd6a099019ff23f8c4d5b8aa2d8
+signed: release key
+time: 2026-12-05T11:06:07Z
+
+--- errors ---
+
+--- tail ---
+> Task :app:writeReleaseSigningConfigVersions
+> Task :app:processReleaseResources
+
+> Task :app:compileReleaseKotlin
+w: file:///home/runner/work/Monsoon-Script/Monsoon-Script/app/src/main/kotlin/com/monsoonscript/keyboard/autofill/AutofillResponses.kt:43:64 'fun setAuthentication(p0: (Array<AutofillId!>..Array<out AutofillId!>), p1: IntentSender?, p2: RemoteViews?, p3: InlinePresentation?): FillResponse.Builder' is deprecated. Deprecated in Java.
+w: file:///home/runner/work/Monsoon-Script/Monsoon-Script/app/src/main/kotlin/com/monsoonscript/keyboard/autofill/AutofillResponses.kt:43:137 'fun setAuthentication(p0: (Array<AutofillId!>..Array<out AutofillId!>), p1: IntentSender?, p2: RemoteViews?): FillResponse.Builder' is deprecated. Deprecated in Java.
+w: file:///home/runner/work/Monsoon-Script/Monsoon-Script/app/src/main/kotlin/com/monsoonscript/keyboard/autofill/AutofillResponses.kt:103:25 'fun setValue(p0: AutofillId, p1: AutofillValue?): Dataset.Builder' is deprecated. Deprecated in Java.
+w: file:///home/runner/work/Monsoon-Script/Monsoon-Script/app/src/main/kotlin/com/monsoonscript/keyboard/autofill/AutofillResponses.kt:110:25 'fun setValue(p0: AutofillId, p1: AutofillValue?): Dataset.Builder' is deprecated. Deprecated in Java.
+w: file:///home/runner/work/Monsoon-Script/Monsoon-Script/app/src/main/kotlin/com/monsoonscript/keyboard/autofill/AutofillResponses.kt:118:33 'fun setValue(p0: AutofillId, p1: AutofillValue?): Dataset.Builder' is deprecated. Deprecated in Java.
+w: file:///home/runner/work/Monsoon-Script/Monsoon-Script/app/src/main/kotlin/com/monsoonscript/keyboard/autofill/AutofillSaveActivity.kt:55:60 'static field SOFT_INPUT_ADJUST_RESIZE: Int' is deprecated. Deprecated in Java.
+w: file:///home/runner/work/Monsoon-Script/Monsoon-Script/app/src/main/kotlin/com/monsoonscript/keyboard/settings/AppStyle.kt:38:11 'var statusBarColor: Int' is deprecated. Deprecated in Java.
+w: file:///home/runner/work/Monsoon-Script/Monsoon-Script/app/src/main/kotlin/com/monsoonscript/keyboard/settings/AppStyle.kt:39:11 'var navigationBarColor: Int' is deprecated. Deprecated in Java.
+w: file:///home/runner/work/Monsoon-Script/Monsoon-Script/app/src/main/kotlin/com/monsoonscript/keyboard/settings/AppStyle.kt:46:15 'var isStatusBarContrastEnforced: Boolean' is deprecated. Deprecated in Java.
+w: file:///home/runner/work/Monsoon-Script/Monsoon-Script/app/src/main/kotlin/com/monsoonscript/keyboard/vault/EntryEditActivity.kt:65:73 'static field SOFT_INPUT_ADJUST_RESIZE: Int' is deprecated. Deprecated in Java.
+w: file:///home/runner/work/Monsoon-Script/Monsoon-Script/app/src/main/kotlin/com/monsoonscript/keyboard/vault/EntryHistoryActivity.kt:45:49 'fun onBackPressed(): Unit' is deprecated. Deprecated in Java.
+w: file:///home/runner/work/Monsoon-Script/Monsoon-Script/app/src/main/kotlin/com/monsoonscript/keyboard/vault/FingerprintStore.kt:7:8 'class FingerprintManager : Any' is deprecated. Deprecated in Java.
+w: file:///home/runner/work/Monsoon-Script/Monsoon-Script/app/src/main/kotlin/com/monsoonscript/keyboard/vault/VaultCreateActivity.kt:39:73 'static field SOFT_INPUT_ADJUST_RESIZE: Int' is deprecated. Deprecated in Java.
+w: file:///home/runner/work/Monsoon-Script/Monsoon-Script/app/src/main/kotlin/com/monsoonscript/keyboard/vault/VaultCreateActivity.kt:209:55 Condition is always 'false'.
+w: file:///home/runner/work/Monsoon-Script/Monsoon-Script/app/src/main/kotlin/com/monsoonscript/keyboard/vault/VaultMainActivity.kt:80:73 'static field SOFT_INPUT_ADJUST_RESIZE: Int' is deprecated. Deprecated in Java.
+w: file:///home/runner/work/Monsoon-Script/Monsoon-Script/app/src/main/kotlin/com/monsoonscript/keyboard/vault/VaultMainActivity.kt:109:73 'static field SOFT_INPUT_ADJUST_RESIZE: Int' is deprecated. Deprecated in Java.
+w: file:///home/runner/work/Monsoon-Script/Monsoon-Script/app/src/main/kotlin/com/monsoonscript/keyboard/vault/VaultMainActivity.kt:128:52 'fun onBackPressed(): Unit' is deprecated. Deprecated in Java.
+w: file:///home/runner/work/Monsoon-Script/Monsoon-Script/app/src/main/kotlin/com/monsoonscript/keyboard/vault/VaultMainActivity.kt:729:71 Condition is always 'true'.
+w: file:///home/runner/work/Monsoon-Script/Monsoon-Script/app/src/main/kotlin/com/monsoonscript/keyboard/vault/VaultMainActivity.kt:735:74 Condition is always 'true'.
+
+> Task :app:compileReleaseJavaWithJavac NO-SOURCE
+> Task :app:mergeReleaseGeneratedProguardFiles
+> Task :app:processReleaseJavaRes
+> Task :app:expandReleaseArtProfileWildcards
+> Task :app:mergeReleaseJavaResource
+> Task :app:minifyReleaseWithR8
+> Task :app:compileReleaseArtProfile
+> Task :app:convertShrunkResourcesToBinaryRelease
+> Task :app:optimizeReleaseResources
+> Task :app:packageRelease
+> Task :app:createReleaseApkListingFileRedirect
+> Task :app:assembleRelease
+gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/build-1796468648399.json
+
+BUILD SUCCESSFUL in 1m 50s
+121 actionable tasks: 79 executed, 42 from cache
