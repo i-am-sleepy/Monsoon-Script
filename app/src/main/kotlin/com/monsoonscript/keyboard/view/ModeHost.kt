@@ -108,11 +108,7 @@ class ModeHost(context: Context, private val palette: () -> KeyboardView.Palette
     private var ghostAlpha = 0f
     private var ghostAnim: ValueAnimator? = null
     private var fullArmed = false // the card was pushed against the bottom and held: letting go makes the full keyboard
-    private var holdPending = false
-    private var holdDx = 0f
-    private var holdDy = 0f
     private var pushing = false // the finger is pushing the card against the bottom: that wins over docking to a side
-    private val bottomHold = Runnable { armFull() }
     private val refreshInsets = Runnable { requestLayout() }
 
     private val card = Card(context)
@@ -571,8 +567,6 @@ class ModeHost(context: Context, private val palette: () -> KeyboardView.Palette
 
     /** Forget everything a drag was waiting for: the bottom hold, the preview, the faded card. */
     private fun clearHold() {
-        removeCallbacks(bottomHold)
-        holdPending = false
         if (fullArmed) {
             fullArmed = false
             card.animate().cancel()
@@ -618,20 +612,11 @@ class ModeHost(context: Context, private val palette: () -> KeyboardView.Palette
         val top = wantTop.coerceIn(topInset.toFloat(), maxTop)
         card.translationX = left - card.left
         card.translationY = top - card.top
-        pushing = ModeGeometry.pushedPastBottom(wantTop, maxTop, dp(PUSH_DP))
+        // D123: no waiting. Pushing past the bottom edge shows the full keyboard at once; it stays until the finger has come back up a little (so it does not flicker)
+        pushing = ModeGeometry.pushedPastBottom(wantTop, maxTop, dp(if (fullArmed) PUSH_RELEASE_DP else PUSH_DP))
         if (pushing) {
-            val moved = abs(dx - holdDx) > dp(HOLD_TOLERANCE_DP) || abs(dy - holdDy) > dp(HOLD_TOLERANCE_DP)
-            if (!holdPending || moved) { // (re)start the wait: it counts only while the finger stays put
-                disarmFull()
-                removeCallbacks(bottomHold)
-                holdDx = dx
-                holdDy = dy
-                holdPending = true
-                postDelayed(bottomHold, HOLD_MS)
-            }
-        } else if (holdPending || fullArmed) {
-            removeCallbacks(bottomHold)
-            holdPending = false
+            if (!fullArmed) armFull()
+        } else if (fullArmed) {
             disarmFull()
         }
         if (!fullArmed) {
@@ -642,10 +627,8 @@ class ModeHost(context: Context, private val palette: () -> KeyboardView.Palette
 
     private fun endDrag() {
         if (!gestureActive) return
-        removeCallbacks(bottomHold)
-        holdPending = false
         gestureActive = false
-        if (fullArmed) { // held at the bottom, let go: back to the full keyboard
+        if (fullArmed) { // pushed at the bottom, let go: back to the full keyboard
             fullArmed = false
             hideGhost()
             listener?.onPickMode(KeyboardMode.NORMAL)
@@ -1019,9 +1002,8 @@ class ModeHost(context: Context, private val palette: () -> KeyboardView.Palette
         private const val CORNER_W_DP = 36f
         private const val CARD_RADIUS_DP = 16f
         private const val SNAP_DP = 24f
-        private const val PUSH_DP = 10f // how far past the bottom the finger must push (D120: trying to cross the edge)
-        private const val HOLD_MS = 250L // how long it must stay there
-        private const val HOLD_TOLERANCE_DP = 16f // a finger this still counts as staying put
+        private const val PUSH_DP = 10f // how far past the bottom edge the finger must push for the full keyboard to show (D120, no waiting since D123)
+        private const val PUSH_RELEASE_DP = 4f // it goes away again when the finger has come back up to this
         private const val SLIDE_MS = 180L
         private const val ENTRY_MS = 170L
     }
