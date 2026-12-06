@@ -205,7 +205,6 @@ class KeyboardView(context: Context) : View(context) {
         splitBorder.strokeWidth = dp(1f)
         splitBorder.color = (pal.textMuted and 0x00FFFFFF) or 0x55000000
         for (i in splitPaths.indices) {
-            if (i == 0 && !stripShown) continue
             canvas.save()
             canvas.clipPath(splitPaths[i])
             pal.paintBackground(this, canvas)
@@ -694,10 +693,9 @@ class KeyboardView(context: Context) : View(context) {
     // strip on a rounded background; the gap is not painted (the window is see-through there and does not take touches)
     private var splitOn = false
     private var splitGap = 0f // the gap between the halves as a share of the width
-    private val splitStrip = RectF()
     private val splitLeft = RectF()
     private val splitRight = RectF()
-    private val splitPaths = arrayOf(Path(), Path(), Path())
+    private val splitPaths = arrayOf(Path(), Path())
     private val splitBorder = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
 
     /** Switch the split keyboard on or off; [gapFraction] is the gap in the middle as a share of the width (0.14 = 14%). */
@@ -711,27 +709,27 @@ class KeyboardView(context: Context) : View(context) {
         invalidate()
     }
 
-    /** The gap between the two halves in window coordinates (touches there belong to the app). False when the keyboard is not split or not shown. */
-    fun splitGapInWindow(out: Rect): Boolean {
+    /** The two cards (strip part + keys of each half) in window coordinates: they are all that takes touches, the rest of the window belongs to the app (D126). */
+    fun splitCardsInWindow(left: Rect, right: Rect): Boolean {
         if (!splitOn || visibility != VISIBLE || width <= 0) return false
         val at = IntArray(2)
         getLocationInWindow(at)
-        out.set(at[0] + splitLeft.right.toInt(), at[1] + splitLeft.top.toInt(), at[0] + splitRight.left.toInt(), at[1] + height)
-        return out.width() > 0
+        left.set(at[0] + splitLeft.left.toInt(), at[1] + splitLeft.top.toInt(), at[0] + splitLeft.right.toInt(), at[1] + height)
+        right.set(at[0] + splitRight.left.toInt(), at[1] + splitRight.top.toInt(), at[0] + splitRight.right.toInt(), at[1] + height)
+        return left.width() > 0 && right.width() > 0
     }
 
+    /** Width of one half of the split keyboard. */
+    private fun splitHalfW(w: Int = width): Float = (w - w * splitGap) / 2f
+
     private fun rebuildSplitShapes(w: Int) {
-        val gap = (w * splitGap)
-        val hw = (w - gap) / 2f
+        val hw = splitHalfW(w)
         val h = if (height > 0) height.toFloat() else rowsBottom + padBottom
-        val top = if (stripShown) stripH + dp(3f) else 0f
-        splitStrip.set(0f, 0f, w.toFloat(), if (stripShown) stripH else 0f)
-        splitLeft.set(0f, top, hw, h)
-        splitRight.set(w - hw, top, w.toFloat(), h)
+        splitLeft.set(0f, 0f, hw, h)
+        splitRight.set(w - hw, 0f, w.toFloat(), h)
         val r = dp(SPLIT_RADIUS_DP)
-        splitPaths[0].reset(); if (stripShown) splitPaths[0].addRoundRect(splitStrip, r, r, Path.Direction.CW)
-        splitPaths[1].reset(); splitPaths[1].addRoundRect(splitLeft, r, r, Path.Direction.CW)
-        splitPaths[2].reset(); splitPaths[2].addRoundRect(splitRight, r, r, Path.Direction.CW)
+        splitPaths[0].reset(); splitPaths[0].addRoundRect(splitLeft, r, r, Path.Direction.CW)
+        splitPaths[1].reset(); splitPaths[1].addRoundRect(splitRight, r, r, Path.Direction.CW)
     }
 
     /** The rows of one page as two halves: keys of the left half from the left edge, keys of the right half ending at the right edge, one key width for the whole page. */
@@ -762,7 +760,13 @@ class KeyboardView(context: Context) : View(context) {
         val leadW = if (languageKeyEnabled) dp(34f) else 0f
         var iconCount = Layouts.stripRight.size
         for (k in Layouts.stripLeft) if (k.code != Codes.LANG) iconCount++
-        val iconCell = minOf(dp(44f), maxOf(dp(24f), (w - 2 * padX - leadW - arrowW) / maxOf(1, iconCount)))
+        val iconCell = if (splitOn) { // each half has its own part of the strip: the left icons in the left half, the right icons in the right half (D126)
+            val hw = splitHalfW(w)
+            val leftIcons = maxOf(1, iconCount - Layouts.stripRight.size)
+            minOf(dp(44f), maxOf(dp(18f), minOf((hw - 2 * padX - leadW - arrowW) / leftIcons, (hw - 2 * padX) / Layouts.stripRight.size)))
+        } else {
+            minOf(dp(44f), maxOf(dp(24f), (w - 2 * padX - leadW - arrowW) / maxOf(1, iconCount)))
+        }
         rowsTop = (if (stripShown) stripH else 0f) + padTop
         rowsBottom = rowsTop + rowH * rowSlots()
         val outKeys = ArrayList<Array<Key>>()
@@ -902,7 +906,7 @@ class KeyboardView(context: Context) : View(context) {
             drawKey(canvas, ks[i], rs[i], isPressedIndex(i))
         }
         if (recording) {
-            val l = padX + stripLeadW + dp(10f)
+            val l = (if (splitOn) width - splitHalfW() + padX else padX + stripLeadW) + dp(10f) // split: next to the mic, in the right half
             val r = width - padX - stripMicW - dp(10f)
             wave.draw(canvas, l, stripH * 0.14f, r, stripH * 0.86f, resources.displayMetrics.density, pal.accent, pal.textMuted, micState, android.os.SystemClock.uptimeMillis())
         } else if (stripShown && sugCount > 0) {
@@ -1211,16 +1215,16 @@ class KeyboardView(context: Context) : View(context) {
 
     /** [SUG_SLOTS] equal columns right of the arrow; the first one (the word as it is in the editor, or the best guess) is bold. */
     private fun drawSuggestions(c: Canvas) {
-        val slotW = sugSlotW()
         for (i in 0 until SUG_SLOTS) {
             val word = sug[i] ?: continue
-            val x0 = sugLeft() + slotW * i
+            val x0 = sugSlotStart(i)
+            val slotW = sugSlotEnd(i) - x0
             if (isSugPressed(i)) {
                 tmp.set(x0 + dp(2f), stripH * 0.12f, x0 + slotW - dp(2f), stripH * 0.88f)
                 fillPaint.color = pal.special
                 c.drawRoundRect(tmp, radius, radius, fillPaint)
             }
-            if (i > 0 && sug[i - 1] != null) { // thin divider between neighbours
+            if (i > 0 && sug[i - 1] != null && !(splitOn && i == 1)) { // thin divider between neighbours (not across the gap)
                 tmp.set(x0 - dp(0.5f), stripH * 0.28f, x0 + dp(0.5f), stripH * 0.72f)
                 fillPaint.color = (pal.textMuted and 0x00FFFFFF) or 0x55000000
                 c.drawRect(tmp, fillPaint)
@@ -1276,7 +1280,7 @@ class KeyboardView(context: Context) : View(context) {
 
     private fun drawFlash(c: Canvas, msg: String) {
         val l = padX + stripLeadW
-        val r = width - padX - stripMicW
+        val r = if (splitOn) splitHalfW() - padX else width - padX - stripMicW // split: the message sits in the left half
         pal.erase(this, c, l, 0f, r, stripH, fillPaint)
         sugPaint.color = pal.text
         sugPaint.textSize = dp(13f)
@@ -1293,11 +1297,37 @@ class KeyboardView(context: Context) : View(context) {
 
     private fun sugSlotW() = (sugRight() - sugLeft()) / SUG_SLOTS
 
-    /** The suggestion slot under x (edges snap to the nearest slot), or -1 when that slot is empty. */
+    /** Where the suggestion slots of the right half begin (split keyboard). */
+    private fun sugRightStart() = width - splitHalfW() + padX + dp(6f)
+
+    /** The slots: equal columns between the arrow and the mic; split keyboard: the first one fills the left half's part of the strip, the others share the right half's. */
+    private fun sugSlotStart(i: Int): Float {
+        if (!splitOn) return sugLeft() + sugSlotW() * i
+        if (i == 0) return sugLeft()
+        val per = (sugRight() - sugRightStart()) / (SUG_SLOTS - 1)
+        return sugRightStart() + per * (i - 1)
+    }
+
+    private fun sugSlotEnd(i: Int): Float {
+        if (!splitOn) return sugSlotStart(i) + sugSlotW()
+        if (i == 0) return (splitHalfW() - padX - dp(6f)).coerceAtLeast(sugLeft() + dp(20f))
+        return sugSlotStart(i) + (sugRight() - sugRightStart()) / (SUG_SLOTS - 1)
+    }
+
+    /** The suggestion slot under x (edges and the gap snap to the nearest slot), or -1 when that slot is empty. */
     private fun sugIndexAt(x: Float): Int {
-        val slotW = sugSlotW()
-        val i = ((x.coerceIn(sugLeft(), sugRight() - 0.01f) - sugLeft()) / slotW).toInt()
-        return if (i in 0 until SUG_SLOTS && sug[i] != null) i else -1
+        var best = -1
+        var bestD = Float.MAX_VALUE
+        for (i in 0 until SUG_SLOTS) {
+            val a = sugSlotStart(i)
+            val b = sugSlotEnd(i)
+            val d = if (x < a) a - x else if (x > b) x - b else 0f
+            if (d < bestD) {
+                bestD = d
+                best = i
+            }
+        }
+        return if (best in 0 until SUG_SLOTS && sug[best] != null) best else -1
     }
 
     private fun drawBubble(c: Canvas, text: String, r: RectF) {

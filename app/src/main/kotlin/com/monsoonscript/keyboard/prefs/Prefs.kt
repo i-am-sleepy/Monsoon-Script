@@ -191,9 +191,9 @@ object Prefs {
 
     fun floatY(context: Context, landscape: Boolean): Float = ModeGeometry.clampFraction(of(context).getFloat(FLOAT_Y + orient(landscape), ModeGeometry.FLOAT_DEFAULT_Y))
 
-    /** The gap between the halves of the split keyboard, in percent of the width: 4..40 in portrait (default 14), 10..60 in landscape (default 30). */
+    /** The gap between the halves of the split keyboard, in percent of the width: 4..30 in portrait (default 14), 10..60 in landscape (default 30). */
     fun splitGapPercent(context: Context, landscape: Boolean): Int =
-        if (landscape) of(context).getInt(SPLIT_GAP_L, 30).coerceIn(10, 60) else of(context).getInt(SPLIT_GAP_P, 14).coerceIn(4, 40)
+        if (landscape) of(context).getInt(SPLIT_GAP_L, 30).coerceIn(10, 60) else of(context).getInt(SPLIT_GAP_P, 14).coerceIn(4, 30)
 
     fun autoNumpad(context: Context): Boolean = of(context).getBoolean(AUTO_NUMPAD, true)
 

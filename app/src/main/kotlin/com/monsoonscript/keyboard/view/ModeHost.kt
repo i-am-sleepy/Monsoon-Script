@@ -394,6 +394,11 @@ class ModeHost(context: Context, private val palette: () -> KeyboardView.Palette
                 card.measure(MeasureSpec.makeMeasureSpec(cardW, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(max(1, avail - topInset - bottomInset), MeasureSpec.AT_MOST))
                 setMeasuredDimension(total, avail)
             }
+            mode == KeyboardMode.SPLIT -> { // like floating: a window as tall as the screen allows, the keyboard rests at its bottom (D126)
+                val avail = if (hs > 0) min(hs, displayHeight()) else displayHeight()
+                card.measure(MeasureSpec.makeMeasureSpec(total, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(max(1, avail - bottomInset), MeasureSpec.AT_MOST))
+                setMeasuredDimension(total, avail)
+            }
             mode.isOneHanded -> {
                 val ref = refWidth(total) // in landscape the keyboard is as wide as in portrait; the rest of the window stays empty (D119)
                 val kbW = ModeGeometry.oneHandedWidth(ref)
@@ -437,6 +442,12 @@ class ModeHost(context: Context, private val palette: () -> KeyboardView.Palette
                     removeCallbacks(fitCard)
                     post(fitCard)
                 }
+            }
+            mode == KeyboardMode.SPLIT -> {
+                updateMargins(h)
+                val ch = card.measuredHeight
+                val bottom = h - bottomInset
+                card.layout(0, bottom - ch, card.measuredWidth, bottom)
             }
             mode.isOneHanded -> {
                 val kbW = card.measuredWidth
@@ -539,6 +550,15 @@ class ModeHost(context: Context, private val palette: () -> KeyboardView.Palette
         card.getLocationInWindow(at)
         out.set(at[0], at[1], at[0] + card.width, at[1] + card.height)
         return TOUCH_REGION
+    }
+
+    /** The keyboard card in window coordinates (split keyboard with a panel open: the panel is a normal full-width keyboard). */
+    fun cardRectInWindow(out: Rect): Boolean {
+        if (card.width <= 0 || card.height <= 0) return false
+        val at = IntArray(2)
+        card.getLocationInWindow(at)
+        out.set(at[0], at[1], at[0] + card.width, at[1] + card.height)
+        return true
     }
 
     /** The whole window takes touches for [ms] (an animation runs); afterwards the region is worked out again. */

@@ -216,7 +216,8 @@ The strip's mic icon is drawn but does nothing yet. Everything else below is pla
 - `MonsoonIme`: the strip's clipboard icon -> `onClipboardKey` -> `showClipboard` (same swap as the emoji panel). `clipHost` (a `ClipPanelModel.Host`) does paste (`commitText`, no learning), copy again
   (`setPrimaryClip` with `EXTRA_NO_HISTORY`), share (chooser), edit (`ClipEditActivity`) and settings. Panel search reuses the emoji mechanism (typed text goes to the query, not the editor).
 
-## Split keyboard (L16, D125)
+## Split keyboard (L16, D125, D126)
+- (D126) Split uses the floating technique: `shapeWindow` makes the window screen-tall, `ModeHost` rests the card at its bottom, `MonsoonIme.onComputeInsets` sets contentTopInsets = whole window and the touchable region = the two cards (`KeyboardView.splitCardsInWindow`); two rounded cards each hold their part of the strip (`sugSlotStart/End`, `splitHalfW`). The paragraph below describes the first version (one strip bar, window not tall).
 - `layout/SplitRows.split(row)` cuts a row into halves (pure, `SplitRowsTest`). `KeyboardView.setSplit(on, gap)` makes `computeLayout` lay each page out with `layoutSplitRows` and builds three rounded paths (`rebuildSplitShapes`: strip, left, right); `onDraw` paints the backdrop clipped to them (`drawSplitBackground`). `MonsoonIme.applyMode` sets it (gap from `Prefs.splitGapPercent`), `applySystemBars` makes the window see-through (`seeThrough`) and `CutoutRoot.transparent` stops the column painting, `onComputeInsets` removes the gap (`KeyboardView.splitGapInWindow`) from the touchable region. `ModeHost.rounded` = the rounded one-handed landscape cluster.
 
 ## Numpad (L15, D124)

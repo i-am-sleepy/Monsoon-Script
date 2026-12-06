@@ -862,7 +862,7 @@ class MonsoonIme : InputMethodService(), KeyboardView.Listener {
         val ref = ModeGeometry.referenceWidth(metrics.widthPixels, resources.configuration.smallestScreenWidthDp, metrics.density)
         val landscape = resources.configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
         return when {
-            mode == KeyboardMode.FLOATING -> {
+            mode == KeyboardMode.FLOATING || mode == KeyboardMode.SPLIT -> { // as tall as the screen allows: the app behind is not pushed up (D126)
                 win.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
                 win.setGravity(Gravity.BOTTOM)
                 true
@@ -961,14 +961,28 @@ class MonsoonIme : InputMethodService(), KeyboardView.Listener {
      */
     override fun onComputeInsets(outInsets: InputMethodService.Insets) {
         super.onComputeInsets(outInsets)
-        if (mode == KeyboardMode.SPLIT) { // the gap between the halves is not ours: touches there go to the app behind
-            val gap = Rect()
-            val decor = window?.window?.decorView
-            if (decor != null && decor.width > 0 && decor.height > 0 && keyboard?.splitGapInWindow(gap) == true) {
-                val region = android.graphics.Region(0, 0, decor.width, decor.height)
-                region.op(gap, android.graphics.Region.Op.DIFFERENCE)
+        if (mode == KeyboardMode.SPLIT) { // D126: like the floating keyboard, the app is not pushed up and only the two cards take touches; the gap shows the app
+            val decor = window?.window?.decorView ?: return
+            val full = decor.height
+            if (full <= 0 || decor.width <= 0) return
+            val left = Rect()
+            val right = Rect()
+            if (keyboard?.splitCardsInWindow(left, right) == true) {
+                val region = android.graphics.Region(left)
+                region.union(right)
+                outInsets.contentTopInsets = full
+                outInsets.visibleTopInsets = minOf(left.top, right.top) // an app that pans keeps its cursor above the cards
                 outInsets.touchableInsets = InputMethodService.Insets.TOUCHABLE_INSETS_REGION
                 outInsets.touchableRegion.set(region)
+            } else {
+                // a panel (emoji, clipboard, ...) is open: it is a normal full-width keyboard, the app is pushed up as usual
+                val card = Rect()
+                if (host?.cardRectInWindow(card) == true) {
+                    outInsets.contentTopInsets = card.top
+                    outInsets.visibleTopInsets = card.top
+                    outInsets.touchableInsets = InputMethodService.Insets.TOUCHABLE_INSETS_REGION
+                    outInsets.touchableRegion.set(android.graphics.Region(card))
+                }
             }
             return
         }

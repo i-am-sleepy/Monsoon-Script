@@ -66,7 +66,7 @@ class SettingsPageActivity : ThemedActivity() {
             page.content.add(sliderRow(getString(R.string.settings_drag_speed), Prefs.DRAG_SPEED, SpaceDrag.SPEED_MIN, SpaceDrag.SPEED_MAX, SpaceDrag.SPEED_DEFAULT) { it.toString() })
             page.content.add(note(getString(R.string.settings_drag_note)))
             page.content.add(note(getString(R.string.settings_split_note)))
-            page.content.add(sliderRow(getString(R.string.settings_split_gap_p), Prefs.SPLIT_GAP_P, 4, 40, 14) { getString(R.string.settings_percent, it) })
+            page.content.add(sliderRow(getString(R.string.settings_split_gap_p), Prefs.SPLIT_GAP_P, 4, 30, 14) { getString(R.string.settings_percent, it) })
             page.content.add(sliderRow(getString(R.string.settings_split_gap_l), Prefs.SPLIT_GAP_L, 10, 60, 30) { getString(R.string.settings_percent, it) })
             page.content.add(header(getString(R.string.settings_numpad_header)))
             page.content.add(switchRow(getString(R.string.settings_numpad_auto), getString(R.string.settings_numpad_auto_summary), Prefs.AUTO_NUMPAD, true))
