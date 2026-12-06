@@ -94,6 +94,8 @@ object Prefs {
     const val FLOAT_SCALE = "mode_float_scale" // Float, 1 = full screen width; suffix _p portrait / _l landscape
     const val FLOAT_X = "mode_float_x" // Float 0..1 (0 = left edge, 1 = right edge)
     const val FLOAT_Y = "mode_float_y" // Float 0..1 (0 = top, 1 = bottom)
+    const val SPLIT_GAP_P = "mode_split_gap_p" // Int percent of the width between the halves of the split keyboard, portrait (L16, D125)
+    const val SPLIT_GAP_L = "mode_split_gap_l" // landscape
     const val AUTO_NUMPAD = "auto_numpad" // Boolean, default on: number / phone / date / PIN fields open the numpad by themselves (L15, D124)
     const val GESTURE_SPACE = "mode_gesture_space" // Boolean, default on: with gesture navigation the floating keyboard may use the strip at the bottom (D121); turns itself off when the phone does not allow it
 
@@ -188,6 +190,10 @@ object Prefs {
     fun floatX(context: Context, landscape: Boolean): Float = ModeGeometry.clampFraction(of(context).getFloat(FLOAT_X + orient(landscape), ModeGeometry.FLOAT_DEFAULT_X))
 
     fun floatY(context: Context, landscape: Boolean): Float = ModeGeometry.clampFraction(of(context).getFloat(FLOAT_Y + orient(landscape), ModeGeometry.FLOAT_DEFAULT_Y))
+
+    /** The gap between the halves of the split keyboard, in percent of the width: 4..40 in portrait (default 14), 10..60 in landscape (default 30). */
+    fun splitGapPercent(context: Context, landscape: Boolean): Int =
+        if (landscape) of(context).getInt(SPLIT_GAP_L, 30).coerceIn(10, 60) else of(context).getInt(SPLIT_GAP_P, 14).coerceIn(4, 40)
 
     fun autoNumpad(context: Context): Boolean = of(context).getBoolean(AUTO_NUMPAD, true)
 

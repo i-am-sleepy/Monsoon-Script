@@ -78,6 +78,19 @@ class ModeHost(context: Context, private val palette: () -> KeyboardView.Palette
     var mode: KeyboardMode = KeyboardMode.NORMAL
         private set
 
+    /**
+     * The one-handed keyboard in landscape sits in a window of its own width at the edge of the screen (D121): it gets rounded corners (L16, D125). Everything
+     * (keys and the side column) is clipped to one rounded rectangle and gets a thin edge. The IME makes the window itself see-through.
+     */
+    var rounded: Boolean = false
+        set(v) {
+            if (field == v) return
+            field = v
+            invalidate()
+        }
+    private val clusterRect = RectF()
+    private val clusterPath = Path()
+
     /** Floating geometry: scale 1 = the full window width, x / y are fractions of the free room (0 = left / top, 1 = right / bottom). */
     var scale = ModeGeometry.FLOAT_DEFAULT_SCALE
         private set
@@ -463,7 +476,23 @@ class ModeHost(context: Context, private val palette: () -> KeyboardView.Palette
             tmp.set(ghost.left + dp(1f), ghost.top + dp(1f), ghost.right - dp(1f), ghost.bottom - dp(1f))
             canvas.drawRoundRect(tmp, radius, radius, line)
         }
-        super.dispatchDraw(canvas)
+        if (rounded && mode.isOneHanded && card.width > 0 && sideBox.width > 0) {
+            val radius = dp(CARD_RADIUS_DP)
+            clusterRect.set(min(card.left, sideBox.left).toFloat(), 0f, max(card.right, sideBox.right).toFloat(), height.toFloat())
+            clusterPath.reset()
+            clusterPath.addRoundRect(clusterRect, radius, radius, Path.Direction.CW)
+            canvas.save()
+            canvas.clipPath(clusterPath)
+            super.dispatchDraw(canvas)
+            canvas.restore()
+            val p = palette()
+            line.color = ((p?.textMuted ?: 0x888888) and 0x00FFFFFF) or 0x66000000
+            line.strokeWidth = dp(1f)
+            tmp.set(clusterRect.left + dp(0.5f), clusterRect.top + dp(0.5f), clusterRect.right - dp(0.5f), clusterRect.bottom - dp(0.5f))
+            canvas.drawRoundRect(tmp, radius, radius, line)
+        } else {
+            super.dispatchDraw(canvas)
+        }
     }
 
     /**

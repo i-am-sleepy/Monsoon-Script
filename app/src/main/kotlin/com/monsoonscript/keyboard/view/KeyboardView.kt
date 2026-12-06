@@ -5,6 +5,7 @@ import android.content.res.Configuration
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
+import android.graphics.Rect
 import android.graphics.Path
 import android.graphics.Typeface
 import android.graphics.RectF
@@ -23,6 +24,7 @@ import com.monsoonscript.keyboard.layout.Codes
 import com.monsoonscript.keyboard.layout.Key
 import com.monsoonscript.keyboard.layout.Kind
 import com.monsoonscript.keyboard.layout.Layouts
+import com.monsoonscript.keyboard.layout.SplitRows
 import com.monsoonscript.keyboard.theme.ColorMath
 import com.monsoonscript.keyboard.theme.Themes
 import com.monsoonscript.keyboard.theme.toPalette
@@ -197,6 +199,20 @@ class KeyboardView(context: Context) : View(context) {
     // ---- paint
     private val tmp = RectF()
     private val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+
+    /** The backdrop on the three rounded shapes only (the strip and the two halves); the gap stays see-through, each shape gets a thin edge. */
+    private fun drawSplitBackground(canvas: Canvas) {
+        splitBorder.strokeWidth = dp(1f)
+        splitBorder.color = (pal.textMuted and 0x00FFFFFF) or 0x55000000
+        for (i in splitPaths.indices) {
+            if (i == 0 && !stripShown) continue
+            canvas.save()
+            canvas.clipPath(splitPaths[i])
+            pal.paintBackground(this, canvas)
+            canvas.restore()
+            canvas.drawPath(splitPaths[i], splitBorder)
+        }
+    }
     private val letterPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER }
     private val labelPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER }
     private val hintPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.RIGHT }
@@ -674,6 +690,72 @@ class KeyboardView(context: Context) : View(context) {
         computeLayout(w)
     }
 
+    // ---- split keyboard (L16, D125): the strip stays one full-width bar, the key rows are cut into a left and a right half with a gap between them, each half and the
+    // strip on a rounded background; the gap is not painted (the window is see-through there and does not take touches)
+    private var splitOn = false
+    private var splitGap = 0f // the gap between the halves as a share of the width
+    private val splitStrip = RectF()
+    private val splitLeft = RectF()
+    private val splitRight = RectF()
+    private val splitPaths = arrayOf(Path(), Path(), Path())
+    private val splitBorder = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
+
+    /** Switch the split keyboard on or off; [gapFraction] is the gap in the middle as a share of the width (0.14 = 14%). */
+    fun setSplit(on: Boolean, gapFraction: Float) {
+        val g = gapFraction.coerceIn(0.02f, 0.7f)
+        if (on == splitOn && (!on || g == splitGap)) return
+        cancelAll()
+        splitOn = on
+        splitGap = g
+        if (width > 0) computeLayout(width)
+        invalidate()
+    }
+
+    /** The gap between the two halves in window coordinates (touches there belong to the app). False when the keyboard is not split or not shown. */
+    fun splitGapInWindow(out: Rect): Boolean {
+        if (!splitOn || visibility != VISIBLE || width <= 0) return false
+        val at = IntArray(2)
+        getLocationInWindow(at)
+        out.set(at[0] + splitLeft.right.toInt(), at[1] + splitLeft.top.toInt(), at[0] + splitRight.left.toInt(), at[1] + height)
+        return out.width() > 0
+    }
+
+    private fun rebuildSplitShapes(w: Int) {
+        val gap = (w * splitGap)
+        val hw = (w - gap) / 2f
+        val h = if (height > 0) height.toFloat() else rowsBottom + padBottom
+        val top = if (stripShown) stripH + dp(3f) else 0f
+        splitStrip.set(0f, 0f, w.toFloat(), if (stripShown) stripH else 0f)
+        splitLeft.set(0f, top, hw, h)
+        splitRight.set(w - hw, top, w.toFloat(), h)
+        val r = dp(SPLIT_RADIUS_DP)
+        splitPaths[0].reset(); if (stripShown) splitPaths[0].addRoundRect(splitStrip, r, r, Path.Direction.CW)
+        splitPaths[1].reset(); splitPaths[1].addRoundRect(splitLeft, r, r, Path.Direction.CW)
+        splitPaths[2].reset(); splitPaths[2].addRoundRect(splitRight, r, r, Path.Direction.CW)
+    }
+
+    /** The rows of one page as two halves: keys of the left half from the left edge, keys of the right half ending at the right edge, one key width for the whole page. */
+    private fun layoutSplitRows(rows: Array<Array<Key>>, rh: Float, w: Int, kl: ArrayList<Key>, rl: ArrayList<RectF>) {
+        val gap = w * splitGap
+        val hw = (w - gap) / 2f
+        val pad = dp(SPLIT_PAD_DP)
+        val halves = rows.map { SplitRows.split(it) }
+        val unit = (hw - 2 * pad) / SplitRows.widestHalf(halves)
+        for ((r, h) in halves.withIndex()) {
+            val top = rowsTop + r * rh
+            var x = pad
+            for (k in h.left) {
+                val kw = k.weight * unit
+                kl.add(k); rl.add(RectF(x, top, x + kw, top + rh)); x += kw
+            }
+            x = w - pad - h.rightWeight * unit
+            for (k in h.right) {
+                val kw = k.weight * unit
+                kl.add(k); rl.add(RectF(x, top, x + kw, top + rh)); x += kw
+            }
+        }
+    }
+
     private fun computeLayout(w: Int) {
         // the icon cells shrink on a narrow keyboard (a small phone, a resized floating keyboard) so that the worst case, the arrow beside the left icons while the
         // right ones show, never overlaps: the language key + the arrow + every other icon must fit between the edges
@@ -715,7 +797,9 @@ class KeyboardView(context: Context) : View(context) {
             }
             val rows = rowsOf(p)
             val rh = rowH * rowSlots() / rows.size // the same total height on every page: fewer rows = taller rows
-            for ((r, row) in rows.withIndex()) {
+            if (splitOn) {
+                layoutSplitRows(rows, rh, w, kl, rl)
+            } else for ((r, row) in rows.withIndex()) {
                 val total = row.sumOf { it.weight.toDouble() }.toFloat()
                 val unit = (w - 2 * padX) / total
                 val top = rowsTop + r * rh
@@ -733,6 +817,7 @@ class KeyboardView(context: Context) : View(context) {
         }
         keys = outKeys.toTypedArray()
         rects = outRects.toTypedArray()
+        if (splitOn) rebuildSplitShapes(w)
         stripShift = 0f
         placeStrip(if (sugCount > 0) arrowW else 0f)
     }
@@ -807,7 +892,7 @@ class KeyboardView(context: Context) : View(context) {
     // ---------------------------------------------------------------- drawing
 
     override fun onDraw(canvas: Canvas) {
-        pal.paintBackground(this, canvas)
+        if (splitOn) drawSplitBackground(canvas) else pal.paintBackground(this, canvas)
         if (page >= keys.size) return
         val ks = keys[page]
         val rs = rects[page]
@@ -1646,6 +1731,8 @@ class KeyboardView(context: Context) : View(context) {
     }
 
     companion object {
+        private const val SPLIT_RADIUS_DP = 16f
+        private const val SPLIT_PAD_DP = 6f
         /** The three looks of the background picture (see PictureTarget): the keys, the full emoji / clipboard panels, the small windows. */
         const val MODE_KEYS = 0
         const val MODE_SECONDARY = 1

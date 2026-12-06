@@ -329,6 +329,7 @@ class MonsoonIme : InputMethodService(), KeyboardView.Listener {
         }
         if (host != null && Prefs.mode(this) != mode) applyMode(Prefs.mode(this), save = false) // changed elsewhere (a settings screen)
         if (host != null) applyGestureSpace() // the setting may have changed
+        if (host != null && mode == KeyboardMode.SPLIT) keyboard?.setSplit(true, Prefs.splitGapPercent(this, host?.landscape() ?: false) / 100f) // the gap sliders
         keyboard?.setSpaceDrag(Prefs.spaceDrag(this), Prefs.dragDelayMs(this), Prefs.dragStepDp(this))
         keyboard?.setTypingFeel(Prefs.vibration(this), Prefs.keySound(this), Prefs.soundSource(this) == Prefs.SOUND_BUILTIN, Prefs.longPressMs(this))
         showSuggestions = Prefs.showSuggestions(this)
@@ -730,10 +731,14 @@ class MonsoonIme : InputMethodService(), KeyboardView.Listener {
         // with a picture on the keys the bar at the bottom shows the picture too (the phone's bar color is see-through and the window behind it is the picture), else the plain theme color
         // a floating keyboard (L14) lives in a window that is as tall as the screen: everything around the keyboard card must stay see-through
         val floating = mode == KeyboardMode.FLOATING
+        // the split keyboard (L16) paints its own rounded backgrounds with a see-through gap, and so does the one-handed keyboard when it has rounded corners in landscape
+        val split = mode == KeyboardMode.SPLIT
+        val seeThrough = floating || split || host?.rounded == true
         val fill = edgesOn && v.palette.backdrop != null && !floating
         (root as? CutoutRoot)?.windowAligned = fill
+        (root as? CutoutRoot)?.transparent = split
         host?.windowAligned = fill
-        if (floating) {
+        if (seeThrough) {
             w.setFormat(PixelFormat.TRANSLUCENT)
             w.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
         } else {
@@ -741,7 +746,7 @@ class MonsoonIme : InputMethodService(), KeyboardView.Listener {
             if (fill) edgeFill.invalidateSelf()
         }
         w.addFlags(WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS)
-        w.navigationBarColor = if (fill || floating) android.graphics.Color.TRANSPARENT else v.backgroundColor
+        w.navigationBarColor = if (fill || seeThrough) android.graphics.Color.TRANSPARENT else v.backgroundColor
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) w.isNavigationBarContrastEnforced = false
         val light = v.isLightTheme
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
@@ -839,7 +844,10 @@ class MonsoonIme : InputMethodService(), KeyboardView.Listener {
         h.setMode(m, animate = h.isLaidOut)
         // the window is as tall as its content, except while floating: then it spans the screen so the keyboard can be put anywhere (onComputeInsets keeps the rest touchable);
         // one-handed in landscape: only as wide as the keyboard (D121)
-        window?.window?.let { shapeWindow(it) }
+        val narrow = window?.window?.let { shapeWindow(it) } ?: false
+        h.rounded = m.isOneHanded && narrow // D125: the landscape one-handed keyboard has rounded corners
+        val landscapeNow = h.landscape()
+        kb.setSplit(m == KeyboardMode.SPLIT, Prefs.splitGapPercent(this, landscapeNow) / 100f)
         applyGestureSpace()
         applySystemBars()
         if (shownPanel != null && !panelSearch) setPanelHeight(kb.desiredHeight())
@@ -953,6 +961,17 @@ class MonsoonIme : InputMethodService(), KeyboardView.Listener {
      */
     override fun onComputeInsets(outInsets: InputMethodService.Insets) {
         super.onComputeInsets(outInsets)
+        if (mode == KeyboardMode.SPLIT) { // the gap between the halves is not ours: touches there go to the app behind
+            val gap = Rect()
+            val decor = window?.window?.decorView
+            if (decor != null && decor.width > 0 && decor.height > 0 && keyboard?.splitGapInWindow(gap) == true) {
+                val region = android.graphics.Region(0, 0, decor.width, decor.height)
+                region.op(gap, android.graphics.Region.Op.DIFFERENCE)
+                outInsets.touchableInsets = InputMethodService.Insets.TOUCHABLE_INSETS_REGION
+                outInsets.touchableRegion.set(region)
+            }
+            return
+        }
         if (mode != KeyboardMode.FLOATING) return
         val region = Rect()
         val state = host?.touchState(region) ?: return

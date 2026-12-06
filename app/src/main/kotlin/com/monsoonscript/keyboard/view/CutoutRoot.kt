@@ -11,6 +11,9 @@ import android.widget.LinearLayout
  * and the bottom bar line up. [mode] says which look of the picture is showing (keys, secondary panels, small windows).
  */
 class CutoutRoot(context: Context, private val palette: () -> KeyboardView.Palette?) : LinearLayout(context) {
+    /** True while the keyboard paints its own (rounded) backgrounds, as the split keyboard does (L16): then this column paints none. */
+    var transparent: Boolean = false
+
     /** True while the picture is one image over the whole window (the edges option on and a picture set). */
     var windowAligned: Boolean = false
 
@@ -27,7 +30,7 @@ class CutoutRoot(context: Context, private val palette: () -> KeyboardView.Palet
     }
 
     override fun dispatchDraw(canvas: Canvas) {
-        if (hasSidePadding() || windowAligned) palette()?.paintFor(mode(), this, canvas)
+        if (!transparent && (hasSidePadding() || windowAligned)) palette()?.paintFor(mode(), this, canvas)
         super.dispatchDraw(canvas)
     }
 }

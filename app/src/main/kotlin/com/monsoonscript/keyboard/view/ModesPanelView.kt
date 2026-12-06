@@ -62,7 +62,7 @@ class ModesPanelView(context: Context, private var pal: KeyboardView.Palette) : 
     }
     private val label = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         textAlign = Paint.Align.CENTER
-        textSize = dp(13f)
+        textSize = dp(12f)
     }
     private val slop = ViewConfiguration.get(context).scaledTouchSlop
 
@@ -80,7 +80,7 @@ class ModesPanelView(context: Context, private var pal: KeyboardView.Palette) : 
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
         val pad = dp(10f)
         backRect.set(pad, (barH - dp(34f)) / 2, pad + dp(56f), (barH + dp(34f)) / 2)
-        val cols = if (w >= dp(520f)) 4 else 2
+        val cols = if (w >= dp(520f)) 5 else if (w >= dp(300f)) 3 else 2 // 5 tiles now: 3 across on a phone, all 5 on a wide window
         val gap = dp(8f)
         val tw = (w - 2 * pad - (cols - 1) * gap) / cols
         val th = dp(84f)
@@ -133,7 +133,7 @@ class ModesPanelView(context: Context, private var pal: KeyboardView.Palette) : 
                 label.textSize = dp(10f)
                 label.color = pal.textMuted
                 c.drawText(inUse, r.centerX(), r.top + dp(8f) + iconSize + dp(11f), label)
-                label.textSize = dp(13f)
+                label.textSize = dp(12f)
             }
         }
         c.restore()
@@ -174,6 +174,12 @@ class ModesPanelView(context: Context, private var pal: KeyboardView.Palette) : 
             ModeEntry.Icon.ONE_RIGHT -> {
                 keysBox(c, sr - (sr - sl) * 0.72f, bottom - h * 0.42f, sr - dp(3f), bottom)
                 c.drawLine(sl + dp(5f), bottom - h * 0.30f, sl + dp(5f), bottom - h * 0.10f, stroke)
+            }
+            ModeEntry.Icon.SPLIT -> { // two halves with a gap
+                val gap = (sr - sl) * 0.16f
+                val mid = (sl + sr) / 2
+                keysBox(c, sl + dp(3f), bottom - h * 0.42f, mid - gap / 2, bottom)
+                keysBox(c, mid + gap / 2, bottom - h * 0.42f, sr - dp(3f), bottom)
             }
             ModeEntry.Icon.FLOATING -> {
                 val l = sl + (sr - sl) * 0.20f

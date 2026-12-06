@@ -8,6 +8,7 @@
     <string name="mode_one_left">One-handed, left</string>
     <string name="mode_one_right">One-handed, right</string>
     <string name="mode_floating">Floating</string>
+    <string name="mode_split">Split</string>
     <string name="mode_current">In use</string>
     <string name="cd_modes_icon">Keyboard modes</string>
     <string name="cd_settings_icon">Keyboard settings</string>
@@ -31,4 +32,7 @@
     <string name="settings_numpad_header">Number fields</string>
     <string name="settings_numpad_auto">Numpad for number fields</string>
     <string name="settings_numpad_auto_summary">Number, phone, date and PIN fields open a numpad by themselves. Turn it off to get the symbols page there instead.</string>
+    <string name="settings_split_gap_p">Split keyboard: gap in portrait</string>
+    <string name="settings_split_gap_l">Split keyboard: gap in landscape</string>
+    <string name="settings_split_note">The split keyboard (4-square icon, Split) cuts the keys into a left and a right half with a gap between them. Pick how wide the gap is.</string>
 </resources>

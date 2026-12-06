@@ -12,5 +12,6 @@ object KeyboardModes {
         ModeEntry(KeyboardMode.ONE_HANDED_LEFT, R.string.mode_one_left, ModeEntry.Icon.ONE_LEFT),
         ModeEntry(KeyboardMode.ONE_HANDED_RIGHT, R.string.mode_one_right, ModeEntry.Icon.ONE_RIGHT),
         ModeEntry(KeyboardMode.FLOATING, R.string.mode_floating, ModeEntry.Icon.FLOATING),
+        ModeEntry(KeyboardMode.SPLIT, R.string.mode_split, ModeEntry.Icon.SPLIT),
     )
 }
