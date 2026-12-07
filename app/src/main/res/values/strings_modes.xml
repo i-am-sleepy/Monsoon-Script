@@ -10,6 +10,16 @@
     <string name="mode_floating">Floating</string>
     <string name="mode_split">Split</string>
     <string name="mode_current">In use</string>
+    <!-- the edit panel (L17, D127): a tile in the Modes grid -->
+    <string name="mode_edit">Edit text</string>
+    <string name="edit_select">Select</string>
+    <string name="edit_select_all">Select all</string>
+    <string name="edit_cut">Cut</string>
+    <string name="edit_copy">Copy</string>
+    <string name="edit_paste">Paste</string>
+    <string name="edit_home">Home</string>
+    <string name="edit_end">End</string>
+    <string name="edit_abc">ABC</string>
     <string name="cd_modes_icon">Keyboard modes</string>
     <string name="cd_settings_icon">Keyboard settings</string>
     <string name="cd_float_close">Back to the full keyboard</string>

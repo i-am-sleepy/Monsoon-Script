@@ -23,6 +23,9 @@ class ModesPanelView(context: Context, private var pal: KeyboardView.Palette) : 
         /** A tile was tapped. */
         fun onPick(mode: KeyboardMode)
 
+        /** A tool tile (the edit panel) was tapped: it opens a panel and changes no mode. */
+        fun onTool(tool: ModeEntry.Tool) {}
+
         /** The "back to the keys" button was tapped. */
         fun onClose()
     }
@@ -80,7 +83,7 @@ class ModesPanelView(context: Context, private var pal: KeyboardView.Palette) : 
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
         val pad = dp(10f)
         backRect.set(pad, (barH - dp(34f)) / 2, pad + dp(56f), (barH + dp(34f)) / 2)
-        val cols = if (w >= dp(520f)) 5 else if (w >= dp(300f)) 3 else 2 // 5 tiles now: 3 across on a phone, all 5 on a wide window
+        val cols = if (w >= dp(640f)) 6 else if (w >= dp(300f)) 3 else 2 // 6 tiles now: 3 across on a phone, all 6 on a wide window
         val gap = dp(8f)
         val tw = (w - 2 * pad - (cols - 1) * gap) / cols
         val th = dp(84f)
@@ -113,7 +116,7 @@ class ModesPanelView(context: Context, private var pal: KeyboardView.Palette) : 
         val inUse = context.getString(R.string.mode_current)
         for (i in tiles.indices) {
             val r = tiles[i]
-            val on = entries[i].mode == current
+            val on = entries[i].mode != null && entries[i].mode == current // a tool tile is never "in use"
             fill.color = if (pressed == i) pal.keyPressed else pal.key
             c.drawRoundRect(r, dp(12f), dp(12f), fill)
             if (on) {
@@ -181,6 +184,16 @@ class ModesPanelView(context: Context, private var pal: KeyboardView.Palette) : 
                 keysBox(c, sl + dp(3f), bottom - h * 0.42f, mid - gap / 2, bottom)
                 keysBox(c, mid + gap / 2, bottom - h * 0.42f, sr - dp(3f), bottom)
             }
+            ModeEntry.Icon.EDIT -> { // text lines, a selected stretch and the caret (L17)
+                val l = sl + dp(5f)
+                val rt = sr - dp(5f)
+                c.drawLine(l, r.top + h * 0.28f, rt, r.top + h * 0.28f, stroke)
+                c.drawLine(l, r.top + h * 0.46f, rt - (rt - l) * 0.3f, r.top + h * 0.46f, stroke)
+                val selEnd = l + (rt - l) * 0.55f
+                tmp.set(l, r.top + h * 0.60f, selEnd, r.top + h * 0.82f)
+                c.drawRoundRect(tmp, dp(2f), dp(2f), stroke)
+                c.drawLine(selEnd + dp(5f), r.top + h * 0.58f, selEnd + dp(5f), r.top + h * 0.84f, stroke)
+            }
             ModeEntry.Icon.FLOATING -> {
                 val l = sl + (sr - sl) * 0.20f
                 val rr = sr - (sr - sl) * 0.20f
@@ -237,7 +250,14 @@ class ModesPanelView(context: Context, private var pal: KeyboardView.Palette) : 
                 pressed = -1
                 invalidate()
                 if (!dragging) {
-                    if (hit == BACK_PRESSED) listener?.onClose() else if (hit in tiles.indices) listener?.onPick(entries[hit].mode)
+                    if (hit == BACK_PRESSED) {
+                        listener?.onClose()
+                    } else if (hit in tiles.indices) {
+                        val entry = entries[hit]
+                        val mode = entry.mode
+                        val tool = entry.tool
+                        if (mode != null) listener?.onPick(mode) else if (tool != null) listener?.onTool(tool)
+                    }
                 }
             }
             MotionEvent.ACTION_CANCEL -> {

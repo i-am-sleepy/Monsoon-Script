@@ -75,7 +75,7 @@ class ModeGeometryTest {
     }
 
     @Test fun everyModeHasATileAndIdsAreUnique() {
-        assertEquals(KeyboardMode.values().size, KeyboardModes.all.size)
+        assertEquals(KeyboardMode.values().size, KeyboardModes.all.count { it.mode != null }) // the edit panel tile (L17) opens a panel and is no mode
         assertEquals(KeyboardMode.values().size, KeyboardMode.values().map { it.id }.toSet().size)
     }
 }

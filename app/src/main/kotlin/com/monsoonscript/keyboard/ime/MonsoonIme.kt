@@ -67,10 +67,14 @@ import com.monsoonscript.keyboard.view.EdgeFill
 import com.monsoonscript.keyboard.view.EmojiPanelView
 import com.monsoonscript.keyboard.modes.GestureNav
 import com.monsoonscript.keyboard.modes.KeyboardMode
+import com.monsoonscript.keyboard.edit.EditButton
+import com.monsoonscript.keyboard.edit.EditKeys
+import com.monsoonscript.keyboard.modes.ModeEntry
 import com.monsoonscript.keyboard.modes.ModeGeometry
 import com.monsoonscript.keyboard.settings.SetupActivity
 import com.monsoonscript.keyboard.view.CutoutRoot
 import com.monsoonscript.keyboard.view.ModeHost
+import com.monsoonscript.keyboard.view.EditPanelView
 import com.monsoonscript.keyboard.view.ModesPanelView
 import com.monsoonscript.keyboard.view.KeyboardView
 import com.monsoonscript.keyboard.view.SearchablePanel
@@ -258,6 +262,7 @@ class MonsoonIme : InputMethodService(), KeyboardView.Listener {
     private var host: ModeHost? = null
     private var mode = KeyboardMode.NORMAL
     private var modesPanel: ModesPanelView? = null
+    private var editPanel: EditPanelView? = null // L17, D127: the edit panel, opened from a tile of the Modes grid
     private var emojiPanel: EmojiPanelView? = null
     private var emojiLoader: EmojiLoader? = null
     private var emojiStore: EmojiStore? = null
@@ -325,6 +330,7 @@ class MonsoonIme : InputMethodService(), KeyboardView.Listener {
             emojiPanel?.setPalette(kb.palette)
             clipPanel?.setPalette(kb.palette)
             modesPanel?.setPalette(kb.palette)
+            editPanel?.setPalette(kb.palette)
             host?.refresh()
         }
         if (host != null && Prefs.mode(this) != mode) applyMode(Prefs.mode(this), save = false) // changed elsewhere (a settings screen)
@@ -412,6 +418,7 @@ class MonsoonIme : InputMethodService(), KeyboardView.Listener {
         vaultPanel = null
         vaultModel = null
         modesPanel = null
+        editPanel = null // a lazily built panel must be forgotten with the input view it lived in
         shownPanel = null
         panelSearch = false
         searchBuf.setLength(0)
@@ -784,6 +791,13 @@ class MonsoonIme : InputMethodService(), KeyboardView.Listener {
             applyMode(mode, save = true)
         }
 
+        override fun onTool(tool: ModeEntry.Tool) {
+            closeModes()
+            when (tool) {
+                ModeEntry.Tool.EDIT -> showEdit()
+            }
+        }
+
         override fun onClose() = closeModes()
     }
 
@@ -1042,6 +1056,123 @@ class MonsoonIme : InputMethodService(), KeyboardView.Listener {
         val kb = keyboard ?: return
         kb.setStripVisible(true)
         kb.visibility = View.VISIBLE
+    }
+
+    // ---- edit panel (L17, D127): arrows, Select toggle, Select all / Cut / Copy / Paste, Home, End, Backspace; replaces the keys like the Modes panel
+
+    private fun ensureEditPanel(): EditPanelView? {
+        editPanel?.let { return it }
+        val r = root ?: return null
+        val kb = keyboard ?: return null
+        val p = EditPanelView(this, kb.palette)
+        p.listener = editListener
+        p.visibility = View.GONE
+        r.addView(p, 0, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, kb.desiredHeight()))
+        editPanel = p
+        return p
+    }
+
+    /** The edit panel replaces the keys, at the same height so the window does not jump. A Bangla word in progress is finished first: the tools work on plain text. */
+    private fun showEdit() {
+        val kb = keyboard ?: return
+        val panel = ensureEditPanel() ?: return
+        commitComposingIfAny()
+        closePanels()
+        kb.cancelAll()
+        panelSearch = false
+        searchBuf.setLength(0)
+        composer?.clear()
+        dropSuggestions()
+        pendingFix = null // the cursor is about to move: no automatic fix any more, and no undo of the last one
+        lastFix = null
+        panel.setPalette(kb.palette)
+        panel.reset()
+        kb.setStripVisible(true)
+        kb.visibility = View.GONE
+        shownPanel = panel
+        setPanelHeight(kb.desiredHeight())
+        panel.visibility = View.VISIBLE
+    }
+
+    /** Back to the keys. Safe to call when the panel was never shown. */
+    private fun closeEdit() {
+        val panel = editPanel ?: return
+        if (panel.visibility != View.VISIBLE) return
+        panel.reset()
+        panel.visibility = View.GONE
+        if (shownPanel === panel) shownPanel = null
+        val kb = keyboard ?: return
+        kb.setStripVisible(true)
+        kb.visibility = View.VISIBLE
+    }
+
+    private val editListener = object : EditPanelView.Listener {
+        override fun onMove(button: EditButton, select: Boolean) = editMove(button, select)
+
+        override fun onAction(button: EditButton) = editAction(button)
+
+        override fun onBackspace() = this@MonsoonIme.onBackspace()
+
+        override fun onClose() {
+            closeEdit()
+            refreshAutoCaps()
+            resyncAndPredict()
+        }
+    }
+
+    /**
+     * An arrow, Home or End as the app's own key press. With [select] on it is sent the way a hardware keyboard sends Shift + key (Shift down, key, Shift up, and the
+     * Shift meta state on the key itself), so the editor grows the selection. Clusters, lines and right-to-left text behave as in the app itself.
+     */
+    private fun editMove(button: EditButton, select: Boolean) {
+        val ic = currentInputConnection ?: return
+        commitComposingIfAny()
+        pendingFix = null
+        lastFix = null
+        val meta = EditKeys.meta(select)
+        val now = SystemClock.uptimeMillis()
+        if (select) ic.sendKeyEvent(KeyEvent(now, now, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_SHIFT_LEFT, 0, meta))
+        ic.sendKeyEvent(KeyEvent(now, now, KeyEvent.ACTION_DOWN, button.keyCode, 0, meta))
+        ic.sendKeyEvent(KeyEvent(now, now, KeyEvent.ACTION_UP, button.keyCode, 0, meta))
+        if (select) ic.sendKeyEvent(KeyEvent(now, now, KeyEvent.ACTION_UP, KeyEvent.KEYCODE_SHIFT_LEFT, 0, 0))
+        lastEditAt = 0L // the selection change that follows is a real move, not an echo: [onUpdateSelection] reads the editor again
+    }
+
+    /** Select all, Cut, Copy, Paste: the editor's own commands first; where an app does not answer them, the system clipboard is used directly. */
+    private fun editAction(button: EditButton) {
+        val ic = currentInputConnection ?: return
+        commitComposingIfAny()
+        pendingFix = null
+        lastFix = null
+        when (button) {
+            EditButton.SELECT_ALL -> {
+                if (!ic.performContextMenuAction(android.R.id.selectAll)) {
+                    val et = ic.getExtractedText(android.view.inputmethod.ExtractedTextRequest(), 0)
+                    if (et != null && et.text != null) ic.setSelection(0, et.startOffset + et.text.length)
+                }
+            }
+            EditButton.CUT, EditButton.COPY -> {
+                if (fieldIsPassword) return // nothing is copied out of a password field
+                val cut = button == EditButton.CUT
+                if (!ic.performContextMenuAction(if (cut) android.R.id.cut else android.R.id.copy)) {
+                    val chosen = ic.getSelectedText(0)?.toString()
+                    if (chosen.isNullOrEmpty()) return
+                    val cm = getSystemService(android.content.ClipboardManager::class.java) ?: return
+                    cm.setPrimaryClip(android.content.ClipData.newPlainText("", chosen))
+                    if (cut) ic.commitText("", 1)
+                }
+            }
+            EditButton.PASTE -> {
+                if (!ic.performContextMenuAction(android.R.id.paste)) {
+                    val cm = getSystemService(android.content.ClipboardManager::class.java) ?: return
+                    val clip = cm.primaryClip
+                    val pasted = if (clip != null && clip.itemCount > 0) clip.getItemAt(0).coerceToText(this)?.toString() else null
+                    if (!pasted.isNullOrEmpty()) ic.commitText(pasted, 1)
+                }
+            }
+            else -> return
+        }
+        lastEditAt = 0L
     }
 
     // ---- composing (Avro Phonetic)
@@ -2361,6 +2492,7 @@ class MonsoonIme : InputMethodService(), KeyboardView.Listener {
         closeVoicePanel()
         closeVault()
         closeModes()
+        closeEdit()
     }
 
     private val clipListener = object : ClipboardPanelView.Listener {
