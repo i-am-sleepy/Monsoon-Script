@@ -194,6 +194,19 @@ class ModesPanelView(context: Context, private var pal: KeyboardView.Palette) : 
                 c.drawRoundRect(tmp, dp(2f), dp(2f), stroke)
                 c.drawLine(selEnd + dp(5f), r.top + h * 0.58f, selEnd + dp(5f), r.top + h * 0.84f, stroke)
             }
+            ModeEntry.Icon.TRANSLATE -> { // an A and a foreign letter with an arrow between them (L18)
+                c.drawLine(sl + dp(5f), r.top + h * 0.52f, sl + dp(10f), r.top + h * 0.20f, stroke)
+                c.drawLine(sl + dp(10f), r.top + h * 0.20f, sl + dp(15f), r.top + h * 0.52f, stroke)
+                c.drawLine(sl + dp(7f), r.top + h * 0.40f, sl + dp(13f), r.top + h * 0.40f, stroke)
+                val rx = sr - dp(6f)
+                c.drawLine(rx - dp(10f), r.top + h * 0.28f, rx, r.top + h * 0.28f, stroke)
+                c.drawLine(rx - dp(5f), r.top + h * 0.20f, rx - dp(5f), r.top + h * 0.28f, stroke)
+                c.drawLine(rx - dp(9f), r.top + h * 0.52f, rx - dp(5f), r.top + h * 0.28f, stroke)
+                c.drawLine(rx - dp(1f), r.top + h * 0.52f, rx - dp(5f), r.top + h * 0.28f, stroke)
+                c.drawLine(sl + dp(6f), r.top + h * 0.72f, sr - dp(6f), r.top + h * 0.72f, stroke) // the arrow
+                c.drawLine(sr - dp(6f), r.top + h * 0.72f, sr - dp(11f), r.top + h * 0.64f, stroke)
+                c.drawLine(sr - dp(6f), r.top + h * 0.72f, sr - dp(11f), r.top + h * 0.80f, stroke)
+            }
             ModeEntry.Icon.FLOATING -> {
                 val l = sl + (sr - sl) * 0.20f
                 val rr = sr - (sr - sl) * 0.20f

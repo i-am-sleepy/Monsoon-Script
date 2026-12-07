@@ -20,6 +20,7 @@ object Codes {
     const val VAULT = -14
     const val MODES = -15 // the 4-square icon: the list of keyboard modes (L14, D116)
     const val SETTINGS = -16 // the cog: opens the app's home screen (L14)
+    const val TRANSLATE = -17 // the translate icon in the strip: opens the translate panel (L18, D128)
 }
 
 /** How a key is drawn. */

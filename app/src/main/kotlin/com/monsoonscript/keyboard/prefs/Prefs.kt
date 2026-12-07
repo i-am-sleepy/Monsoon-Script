@@ -5,6 +5,7 @@ import android.content.SharedPreferences
 import com.monsoonscript.keyboard.lang.Language
 import com.monsoonscript.keyboard.modes.KeyboardMode
 import com.monsoonscript.keyboard.modes.ModeGeometry
+import com.monsoonscript.keyboard.translate.TranslateLanguages
 import com.monsoonscript.keyboard.view.SpaceDrag
 
 /**
@@ -69,6 +70,10 @@ object Prefs {
     const val ENGINE_LOCAL = 1
     const val VOICE_BN_PUNCT = "voice_bn_punct" // Bangla: understand spoken marks (দাঁড়ি, কমা ...) and end a sentence with a danda, default on
     const val VOICE_OFFLINE = "voice_offline_mode" // D10: never use the internet (blocks the model download and Google voice), default off
+
+    // translate (L18, D128): the languages last used in the translate panel ("auto" = detect, as a source only)
+    const val TRANSLATE_FROM = "translate_from"
+    const val TRANSLATE_TO = "translate_to"
 
     // suggestion strip (G1.3): all default on
     const val SHOW_SUGGESTIONS = "suggest_show"
@@ -196,6 +201,24 @@ object Prefs {
         if (landscape) of(context).getInt(SPLIT_GAP_L, 30).coerceIn(10, 60) else of(context).getInt(SPLIT_GAP_P, 14).coerceIn(4, 30)
 
     fun autoNumpad(context: Context): Boolean = of(context).getBoolean(AUTO_NUMPAD, true)
+
+    /** D10: Offline mode (Settings > Voice typing) blocks every network path, the translate panel's too. */
+    fun offlineMode(context: Context): Boolean = of(context).getBoolean(VOICE_OFFLINE, false)
+
+    fun translateFrom(context: Context): String {
+        val v = of(context).getString(TRANSLATE_FROM, null)
+        return if (v != null && TranslateLanguages.isValid(v, asSource = true)) v else TranslateLanguages.AUTO
+    }
+
+    /** The saved target, or (nothing chosen yet) English for a Bangla keyboard and Bangla for the others. */
+    fun translateTo(context: Context, typingBangla: Boolean): String {
+        val v = of(context).getString(TRANSLATE_TO, null)
+        return if (v != null && TranslateLanguages.isValid(v, asSource = false)) v else TranslateLanguages.defaultTarget(typingBangla)
+    }
+
+    fun saveTranslate(context: Context, from: String, to: String) {
+        of(context).edit().putString(TRANSLATE_FROM, from).putString(TRANSLATE_TO, to).apply()
+    }
 
     fun gestureSpace(context: Context): Boolean = of(context).getBoolean(GESTURE_SPACE, true)
 

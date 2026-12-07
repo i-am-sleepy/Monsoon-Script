@@ -69,12 +69,19 @@ import com.monsoonscript.keyboard.modes.GestureNav
 import com.monsoonscript.keyboard.modes.KeyboardMode
 import com.monsoonscript.keyboard.edit.EditButton
 import com.monsoonscript.keyboard.edit.EditKeys
+import com.monsoonscript.keyboard.translate.FailKind
+import com.monsoonscript.keyboard.translate.GoogleTranslateEngine
+import com.monsoonscript.keyboard.translate.TranslateClock
+import com.monsoonscript.keyboard.translate.TranslateLanguages
+import com.monsoonscript.keyboard.translate.TranslateListener
+import com.monsoonscript.keyboard.translate.TranslateSession
 import com.monsoonscript.keyboard.modes.ModeEntry
 import com.monsoonscript.keyboard.modes.ModeGeometry
 import com.monsoonscript.keyboard.settings.SetupActivity
 import com.monsoonscript.keyboard.view.CutoutRoot
 import com.monsoonscript.keyboard.view.ModeHost
 import com.monsoonscript.keyboard.view.EditPanelView
+import com.monsoonscript.keyboard.view.TranslatePanelView
 import com.monsoonscript.keyboard.view.ModesPanelView
 import com.monsoonscript.keyboard.view.KeyboardView
 import com.monsoonscript.keyboard.view.SearchablePanel
@@ -263,6 +270,11 @@ class MonsoonIme : InputMethodService(), KeyboardView.Listener {
     private var mode = KeyboardMode.NORMAL
     private var modesPanel: ModesPanelView? = null
     private var editPanel: EditPanelView? = null // L17, D127: the edit panel, opened from a tile of the Modes grid
+    private var translatePanel: TranslatePanelView? = null // L18, D128: the translate panel (a tile of the Modes grid and an icon of the strip)
+    private var translateSession: TranslateSession? = null
+    private var translateActive = false // the translation sits in the app's field as composing text, replaced as the next one arrives
+    private var translateText = "" // the last translation shown (the swap button turns it into the new source)
+    private var translateDetected: String? = null
     private var emojiPanel: EmojiPanelView? = null
     private var emojiLoader: EmojiLoader? = null
     private var emojiStore: EmojiStore? = null
@@ -331,6 +343,7 @@ class MonsoonIme : InputMethodService(), KeyboardView.Listener {
             clipPanel?.setPalette(kb.palette)
             modesPanel?.setPalette(kb.palette)
             editPanel?.setPalette(kb.palette)
+            translatePanel?.setPalette(kb.palette)
             host?.refresh()
         }
         if (host != null && Prefs.mode(this) != mode) applyMode(Prefs.mode(this), save = false) // changed elsewhere (a settings screen)
@@ -419,6 +432,8 @@ class MonsoonIme : InputMethodService(), KeyboardView.Listener {
         vaultModel = null
         modesPanel = null
         editPanel = null // a lazily built panel must be forgotten with the input view it lived in
+        translatePanel = null
+        translateActive = false
         shownPanel = null
         panelSearch = false
         searchBuf.setLength(0)
@@ -690,6 +705,8 @@ class MonsoonIme : InputMethodService(), KeyboardView.Listener {
     ) {
         super.onUpdateSelection(oldSelStart, oldSelEnd, newSelStart, newSelEnd, candidatesStart, candidatesEnd)
         hasSelection = newSelStart != newSelEnd
+        // L18: the translation in the field lost its composing mark a while after our own edit: the app took it (Send) or the cursor was moved away. It is final text now.
+        if (translateActive && candidatesStart < 0 && SystemClock.uptimeMillis() - lastEditAt > TRANSLATE_ECHO_MS) translateFieldChanged()
         // A change that is not an echo of our own edit (cursor moved, text replaced by the app, a physical keyboard): read the editor again.
         if (predicting && SystemClock.uptimeMillis() - lastEditAt > PhoneticComposer.STALE_MS) resyncAndPredict()
         if (panelSearch) return // the composer holds the search word, not text in the editor
@@ -795,6 +812,7 @@ class MonsoonIme : InputMethodService(), KeyboardView.Listener {
             closeModes()
             when (tool) {
                 ModeEntry.Tool.EDIT -> showEdit()
+                ModeEntry.Tool.TRANSLATE -> showTranslate()
             }
         }
 
@@ -1173,6 +1191,246 @@ class MonsoonIme : InputMethodService(), KeyboardView.Listener {
             else -> return
         }
         lastEditAt = 0L
+    }
+
+    // ---- translate panel (L18, D128): a live box, the translation goes into the app's field as you type
+
+    private fun translatePanelUp() = translatePanel != null && shownPanel === translatePanel
+
+    private val translateClock = object : TranslateClock {
+        private val handler = Handler(Looper.getMainLooper())
+        override fun postDelayed(ms: Long, r: Runnable): Any {
+            handler.postDelayed(r, ms)
+            return r
+        }
+
+        override fun cancel(token: Any) = handler.removeCallbacks(token as Runnable)
+    }
+
+    private val translateListener = object : TranslateListener {
+        override fun onBusy() {
+            translatePanel?.showBusy()
+        }
+
+        override fun onTranslated(text: String, detected: String?) {
+            translateText = text
+            translateDetected = detected
+            translatePanel?.showTranslation(text, detected)
+            translateInsert(text)
+        }
+
+        override fun onFailed(kind: FailKind) {
+            translatePanel?.showFailure(kind)
+        }
+
+        override fun onCleared() {
+            translateText = ""
+            translateDetected = null
+            translatePanel?.clearTranslation()
+            translateRemove()
+        }
+    }
+
+    private fun ensureTranslateSession(): TranslateSession =
+        translateSession ?: TranslateSession(GoogleTranslateEngine(), translateClock, translateListener) { Prefs.offlineMode(this) }.also { translateSession = it }
+
+    private fun ensureTranslatePanel(): TranslatePanelView? {
+        translatePanel?.let { return it }
+        val r = root ?: return null
+        val kb = keyboard ?: return null
+        val p = TranslatePanelView(this, kb.palette)
+        p.listener = translateUi
+        p.visibility = View.GONE
+        r.addView(p, 0, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, p.compactHeight()))
+        translatePanel = p
+        return p
+    }
+
+    /**
+     * Opens the translate panel: a box above the real keys. What is typed goes to the box (the same machinery as the emoji search, Avro included), not to the app,
+     * and is translated live; the translation is put into the app's field as composing text and replaced as it changes. Not in a password field, not in Offline mode.
+     */
+    private fun showTranslate() {
+        val kb = keyboard ?: return
+        if (fieldIsPassword) { // D128: the owner's condition for sending text anywhere
+            kb.flash(getString(R.string.translate_no_password))
+            return
+        }
+        if (Prefs.offlineMode(this)) { // D10: Offline mode blocks every network path
+            kb.flash(getString(R.string.translate_offline_block))
+            return
+        }
+        val panel = ensureTranslatePanel() ?: return
+        commitComposingIfAny()
+        closePanels()
+        kb.cancelAll()
+        searchBuf.setLength(0)
+        composer?.clear()
+        dropSuggestions()
+        pendingFix = null
+        lastFix = null
+        val session = ensureTranslateSession()
+        session.reset()
+        session.from = Prefs.translateFrom(this)
+        session.to = Prefs.translateTo(this, language.isBangla)
+        if (session.from == session.to) session.from = TranslateLanguages.AUTO
+        translateActive = false
+        translateText = ""
+        translateDetected = null
+        panel.reset()
+        panel.setPalette(kb.palette)
+        panel.setLanguages(session.from, session.to)
+        panel.setTypingLabel(language.shortLabel)
+        shownPanel = panel
+        panelSearch = true // typing goes to the box
+        kb.setStripVisible(false)
+        kb.setPage(Layouts.PAGE_LETTERS)
+        setPanelHeight(panel.compactHeight())
+        panel.visibility = View.VISIBLE
+        kb.visibility = View.VISIBLE
+    }
+
+    /** Back to the plain keys. What was translated stays in the app's field as normal text. Safe to call when the panel was never shown. */
+    private fun closeTranslate() {
+        val panel = translatePanel ?: return
+        if (panel.visibility != View.VISIBLE) return
+        translateFinish()
+        translateSession?.reset()
+        composer?.clear()
+        searchBuf.setLength(0)
+        panelSearch = false
+        panel.reset()
+        panel.visibility = View.GONE
+        if (shownPanel === panel) shownPanel = null
+        val kb = keyboard ?: return
+        kb.setStripVisible(true)
+        kb.visibility = View.VISIBLE
+    }
+
+    /** The translation in the field stops being composing text: it is final. */
+    private fun translateFinish() {
+        if (!translateActive) return
+        translateActive = false
+        currentInputConnection?.finishComposingText()
+    }
+
+    private fun translateInsert(text: String) {
+        val ic = currentInputConnection ?: return
+        ic.setComposingText(text, 1)
+        translateActive = true
+        lastEditAt = SystemClock.uptimeMillis() // our own edit: the update that follows is its echo, not a move of the cursor
+    }
+
+    /** The box was cleared or emptied: the translation goes out of the field again. */
+    private fun translateRemove() {
+        if (!translateActive) return
+        translateActive = false
+        val ic = currentInputConnection ?: return
+        ic.setComposingText("", 1)
+        ic.finishComposingText()
+        lastEditAt = SystemClock.uptimeMillis()
+    }
+
+    /** The app took the translation out of our hands (Send) or the cursor was moved: the box starts again for the next message. */
+    private fun translateFieldChanged() {
+        translateActive = false
+        translateEmptyBox()
+    }
+
+    private fun translateEmptyBox() {
+        searchBuf.setLength(0)
+        composer?.clear()
+        translateSession?.reset()
+        translateText = ""
+        translateDetected = null
+        translatePanel?.setQuery("")
+        translatePanel?.clearTranslation()
+    }
+
+    /** Enter in the translate panel: wait for the newest translation, make it final, empty the box, then do what Enter does in the app (send, new line). */
+    private fun translateEnter() {
+        flushSearchComposing()
+        val session = translateSession ?: return
+        val boxHasText = searchBuf.isNotEmpty()
+        session.flush {
+            if (boxHasText && !translateActive) return@flush // it failed: the message on the panel says why, and the text stays in the box
+            translateFinish()
+            translateEmptyBox()
+            editorEnter()
+        }
+    }
+
+    private fun translateSetLanguages(from: String, to: String) {
+        val session = translateSession ?: return
+        val pair = TranslateLanguages.resolve(session.from, session.to, from, to)
+        session.from = pair.first
+        session.to = pair.second
+        Prefs.saveTranslate(this, pair.first, pair.second)
+        translatePanel?.setLanguages(pair.first, pair.second)
+        session.languagesChanged()
+    }
+
+    private val translateUi = object : TranslatePanelView.Listener {
+        override fun onSourceLanguage(code: String) {
+            val s = translateSession ?: return
+            translateSetLanguages(code, s.to)
+        }
+
+        override fun onTargetLanguage(code: String) {
+            val s = translateSession ?: return
+            translateSetLanguages(s.from, code)
+        }
+
+        override fun onSwap() {
+            val s = translateSession ?: return
+            val pair = TranslateLanguages.swap(s.from, s.to, translateDetected)
+            // the translation becomes the source text, so the box and the languages stay a matching pair (like in the Translate app)
+            val shown = translateText
+            if (shown.isNotEmpty()) {
+                flushSearchComposing()
+                searchBuf.setLength(0)
+                searchBuf.append(shown.take(TRANSLATE_TEXT_LIMIT))
+                composer?.clear()
+            }
+            s.from = pair.first
+            s.to = pair.second
+            Prefs.saveTranslate(this@MonsoonIme, pair.first, pair.second)
+            translatePanel?.setLanguages(pair.first, pair.second)
+            if (shown.isNotEmpty()) updateSearchQuery()
+            s.languagesChanged()
+        }
+
+        override fun onClear() {
+            flushSearchComposing()
+            searchBuf.setLength(0)
+            composer?.clear()
+            updateSearchQuery() // an empty box clears the translation and takes it out of the field
+        }
+
+        override fun onDone() {
+            closeTranslate()
+            refreshAutoCaps()
+            resyncAndPredict()
+        }
+
+        override fun onTypingToggle() {
+            onLanguageToggle()
+        }
+
+        override fun onPicker(open: Boolean) {
+            val kb = keyboard ?: return
+            val panel = translatePanel ?: return
+            if (open) { // the language list takes the whole panel: the keys step aside
+                flushSearchComposing()
+                kb.setStripVisible(true)
+                kb.visibility = View.GONE
+                setPanelHeight(kb.desiredHeight())
+            } else {
+                kb.setStripVisible(false)
+                setPanelHeight(panel.compactHeight())
+                kb.visibility = View.VISIBLE
+            }
+        }
     }
 
     // ---- composing (Avro Phonetic)
@@ -1644,6 +1902,7 @@ class MonsoonIme : InputMethodService(), KeyboardView.Listener {
         if (l.isBangla) lastBangla = l
         Prefs.saveLanguage(this, l, lastBangla)
         keyboard?.setLanguage(l)
+        translatePanel?.setTypingLabel(l.shortLabel)
         refreshAutoCaps()
     }
 
@@ -1761,10 +2020,19 @@ class MonsoonIme : InputMethodService(), KeyboardView.Listener {
     }
 
     override fun onEnter() {
+        if (translatePanelUp()) { // L18: the translation is made final, then the app's own Enter (send / new line)
+            translateEnter()
+            return
+        }
         if (panelSearch) { // Enter in the search bar shows the results in the grid
             endSearchTyping(clear = false)
             return
         }
+        editorEnter()
+    }
+
+    /** The app's own Enter: its editor action (send, search, next) or a new line. */
+    private fun editorEnter() {
         lastFix = null
         commitComposingIfAny()
         val options = currentInputEditorInfo?.imeOptions ?: 0
@@ -2207,6 +2475,12 @@ class MonsoonIme : InputMethodService(), KeyboardView.Listener {
     private fun updateSearchQuery() {
         val comp = composer
         val composing = if (comp != null && comp.isComposing) comp.text() else ""
+        if (translatePanelUp()) { // L18: the translate box shows the text, and every change restarts the live translation
+            val text = searchBuf.toString() + composing
+            translatePanel?.setQuery(text)
+            translateSession?.setSource(text)
+            return
+        }
         if (voicePanelUp()) { // text before the caret + the word being composed + text after it
             val at = caretPos()
             voicePanel?.setText(StringBuilder(searchBuf).insert(at, composing).toString(), at + composing.length)
@@ -2237,6 +2511,7 @@ class MonsoonIme : InputMethodService(), KeyboardView.Listener {
 
     private fun queryLimit(): Int = when {
         voicePanel != null && shownPanel === voicePanel -> VOICE_TEXT_LIMIT
+        translatePanelUp() -> TRANSLATE_TEXT_LIMIT
         vaultModel?.adding == true && shownPanel === vaultPanel -> FORM_TEXT_LIMIT // the add form's password may be long
         else -> MAX_QUERY
     }
@@ -2263,6 +2538,11 @@ class MonsoonIme : InputMethodService(), KeyboardView.Listener {
     override fun onVaultKey() {
         commitComposingIfAny()
         showVault()
+    }
+
+    override fun onTranslateKey() {
+        commitComposingIfAny()
+        showTranslate()
     }
 
     private fun vaultPrefs(): VaultPrefs = vaultPrefsCache ?: VaultPrefs(this).also { vaultPrefsCache = it }
@@ -2493,6 +2773,7 @@ class MonsoonIme : InputMethodService(), KeyboardView.Listener {
         closeVault()
         closeModes()
         closeEdit()
+        closeTranslate()
     }
 
     private val clipListener = object : ClipboardPanelView.Listener {
@@ -2718,5 +2999,7 @@ class MonsoonIme : InputMethodService(), KeyboardView.Listener {
         const val MAX_QUERY = 40
         const val FORM_TEXT_LIMIT = 128
         const val VOICE_TEXT_LIMIT = 4000 // the tap panel's text box
+        const val TRANSLATE_TEXT_LIMIT = 600 // the translate box: a message, not a book (the request is a web address, so it must stay short)
+        const val TRANSLATE_ECHO_MS = 500L // an update of the field this soon after our own edit is its echo
     }
 }

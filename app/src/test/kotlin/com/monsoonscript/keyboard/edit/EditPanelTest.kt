@@ -113,10 +113,10 @@ class EditPanelTest {
     }
 
     @Test fun theModesGridHasOneEditTileThatIsNoMode() {
-        val tools = KeyboardModes.all.filter { it.tool != null }
-        assertEquals(1, tools.size)
-        assertEquals(ModeEntry.Tool.EDIT, tools[0].tool)
-        assertEquals(null, tools[0].mode)
+        val edit = KeyboardModes.all.filter { it.tool == ModeEntry.Tool.EDIT }
+        assertEquals(1, edit.size)
+        assertEquals(null, edit[0].mode)
         assertNotNull(KeyboardModes.all.firstOrNull { it.mode != null })
+        for (e in KeyboardModes.all.filter { it.tool != null }) assertEquals("a tool tile is no mode", null, e.mode)
     }
 }

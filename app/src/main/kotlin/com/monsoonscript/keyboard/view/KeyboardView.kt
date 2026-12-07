@@ -64,6 +64,9 @@ class KeyboardView(context: Context) : View(context) {
         /** The key (password) icon in the strip was tapped (E1.14): the IME swaps the keys for the password picker. */
         fun onVaultKey() {}
 
+        /** The translate icon in the strip was tapped (L18, D128): the IME opens the translate panel. */
+        fun onTranslateKey() {}
+
         /** The 4-square Modes icon in the strip was tapped (L14, D116): the IME swaps the keys for the list of keyboard modes. */
         fun onModesKey() {}
 
@@ -1161,6 +1164,18 @@ class KeyboardView(context: Context) : View(context) {
                 c.drawLine(.76f, .5f, .76f, .7f, iconPaint)
                 c.drawLine(.9f, .5f, .9f, .66f, iconPaint)
             }
+            Codes.TRANSLATE -> { // an A in one square, a foreign letter in the other, overlapping
+                c.drawRoundRect(.08f, .1f, .58f, .6f, .06f, .06f, iconPaint)
+                c.drawLine(.18f, .46f, .33f, .17f, iconPaint)
+                c.drawLine(.33f, .17f, .48f, .46f, iconPaint)
+                c.drawLine(.23f, .36f, .43f, .36f, iconPaint)
+                c.drawRoundRect(.42f, .4f, .92f, .9f, .06f, .06f, iconPaint)
+                c.drawLine(.52f, .56f, .82f, .56f, iconPaint)
+                c.drawLine(.67f, .5f, .67f, .56f, iconPaint)
+                c.drawLine(.58f, .62f, .64f, .8f, iconPaint)
+                c.drawLine(.76f, .62f, .7f, .8f, iconPaint)
+                c.drawLine(.62f, .7f, .8f, .8f, iconPaint)
+            }
             Codes.MODES -> { // four rounded squares
                 c.drawRoundRect(.12f, .12f, .44f, .44f, .07f, .07f, iconPaint)
                 c.drawRoundRect(.56f, .12f, .88f, .44f, .07f, .07f, iconPaint)
@@ -1644,6 +1659,7 @@ class KeyboardView(context: Context) : View(context) {
             Codes.CLIPBOARD -> listener?.onClipboardKey()
             Codes.VAULT -> listener?.onVaultKey()
             Codes.MODES -> listener?.onModesKey()
+            Codes.TRANSLATE -> listener?.onTranslateKey()
             Codes.SETTINGS -> listener?.onSettingsKey()
             Codes.MIC -> listener?.onMicTap()
             else -> Unit

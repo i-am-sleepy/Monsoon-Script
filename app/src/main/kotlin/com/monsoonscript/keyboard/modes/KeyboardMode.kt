@@ -21,11 +21,11 @@ enum class KeyboardMode(val id: String) {
 
 /**
  * What the Modes icon in the strip lists: one tile per entry, in this order. [icon] is drawn by `ModesPanelView`.
- * A tile with a [mode] switches the keyboard to it; a tile with a [tool] and no mode opens a panel instead (L17, D127: the edit panel), is never saved and never "in use".
+ * A tile with a [mode] switches the keyboard to it; a tile with a [tool] and no mode opens a panel instead (L17, D127: the edit panel; L18, D128: the translate panel), is never saved and never "in use".
  */
 class ModeEntry(val mode: KeyboardMode?, val labelRes: Int, val icon: Icon, val tool: Tool? = null) {
-    enum class Icon { FULL, ONE_LEFT, ONE_RIGHT, FLOATING, SPLIT, EDIT }
+    enum class Icon { FULL, ONE_LEFT, ONE_RIGHT, FLOATING, SPLIT, EDIT, TRANSLATE }
 
     /** The panels the Modes grid can open besides the keyboard modes. */
-    enum class Tool { EDIT }
+    enum class Tool { EDIT, TRANSLATE }
 }

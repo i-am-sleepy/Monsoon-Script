@@ -12,6 +12,22 @@
     <string name="mode_current">In use</string>
     <!-- the edit panel (L17, D127): a tile in the Modes grid -->
     <string name="mode_edit">Edit text</string>
+    <!-- the translate panel (L18, D128) -->
+    <string name="mode_translate">Translate</string>
+    <string name="translate_detect">Detect</string>
+    <string name="translate_detect_language">Detect language</string>
+    <string name="translate_done">Done</string>
+    <string name="translate_box_hint">Type here to translate</string>
+    <string name="translate_busy">Translating…</string>
+    <string name="translate_hint_privacy">The text you type here is sent to Google Translate. Nothing else leaves your phone.</string>
+    <string name="translate_err_offline">Offline mode is on, so nothing is sent. Turn it off in Settings > Voice typing to translate.</string>
+    <string name="translate_err_network">No internet connection. Try again when you are online.</string>
+    <string name="translate_err_blocked">Google Translate did not answer (it may be busy or refusing requests). Try again in a moment.</string>
+    <string name="translate_err_bad">The answer could not be read. Try again.</string>
+    <string name="translate_pick_from">Translate from</string>
+    <string name="translate_pick_to">Translate to</string>
+    <string name="translate_no_password">Translate is off in password fields</string>
+    <string name="translate_offline_block">Offline mode is on: translating needs the internet</string>
     <string name="edit_select">Select</string>
     <string name="edit_select_all">Select all</string>
     <string name="edit_cut">Cut</string>

@@ -14,5 +14,6 @@ object KeyboardModes {
         ModeEntry(KeyboardMode.FLOATING, R.string.mode_floating, ModeEntry.Icon.FLOATING),
         ModeEntry(KeyboardMode.SPLIT, R.string.mode_split, ModeEntry.Icon.SPLIT),
         ModeEntry(null, R.string.mode_edit, ModeEntry.Icon.EDIT, ModeEntry.Tool.EDIT), // L17, D127: not a mode, it opens the edit panel
+        ModeEntry(null, R.string.mode_translate, ModeEntry.Icon.TRANSLATE, ModeEntry.Tool.TRANSLATE), // L18, D128: the translate panel
     )
 }
