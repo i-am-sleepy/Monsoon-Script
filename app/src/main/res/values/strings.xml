@@ -119,6 +119,10 @@
     <string name="settings_sound_settings_summary">Only needed for Android\'s click. Opens the sound page; turn on Touch sounds or Touch tone there (the name differs between phones).</string>
     <string name="settings_sound_settings_failed">Could not open Android settings. Open Settings > Sound yourself.</string>
     <string name="settings_long_press">Long-press delay</string>
+    <string name="settings_show_hints">Show long-press hints</string>
+    <string name="settings_show_hints_summary">The small letters in the corner of the keys. Turn off for cleaner keys: holding a key still types its hint.</string>
+    <string name="settings_sound_volume">Click volume</string>
+    <string name="settings_sound_volume_note">How loud the key click is, on top of the phone\'s own sound volume. 100% is as before.</string>
     <string name="settings_press_short">Short</string>
     <string name="settings_press_normal">Normal</string>
     <string name="settings_press_long">Long</string>

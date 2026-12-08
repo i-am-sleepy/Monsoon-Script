@@ -68,7 +68,7 @@ class SplitRowsTest {
     }
 
     @Test fun theNumpadSplitsIntoTwoColumnsAndTwoColumns() {
-        for (p in Layouts.PAGE_NUMPAD..Layouts.PAGE_NUMPAD_DATE) for (row in Layouts.pages[p]) {
+        for (p in Layouts.PAGE_NUMPAD until Layouts.PAGE_COUNT) for (row in Layouts.pages[p]) { // gaps count as keys: the grid stays two and two
             val h = SplitRows.split(row)
             assertEquals(2, h.left.size)
             assertEquals(2, h.right.size)

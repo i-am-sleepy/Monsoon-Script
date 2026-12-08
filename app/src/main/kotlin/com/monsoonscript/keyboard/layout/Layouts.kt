@@ -14,13 +14,17 @@ object Layouts {
     const val PAGE_NUMPAD = 3 // L15, D124: the numpad pages open by themselves in number / phone / date fields
     const val PAGE_NUMPAD_PHONE = 4
     const val PAGE_NUMPAD_DATE = 5
-    const val PAGE_COUNT = 6
+    const val PAGE_NUMPAD_WHOLE = 6 // L20, D129: a number field that takes only digits (age, quantity, PIN): no minus, point or comma
+    const val PAGE_NUMPAD_SIGNED = 7 // digits and a minus
+    const val PAGE_NUMPAD_DECIMAL = 8 // digits, a point and a comma
+    const val PAGE_COUNT = 9
 
-    /** True for the three numpad pages: they always type 0..9 (never Bangla digits) and have no letter-page features. */
+    /** True for the numpad pages: they always type 0..9 (never Bangla digits) and have no letter-page features. */
     fun isNumpad(page: Int): Boolean = page >= PAGE_NUMPAD
 
     private fun c(t: String, w: Float = 1f, hint: String? = null, bn: String? = null) = Key(Codes.CHAR, t, w, Kind.CHAR, hint, bnHint = bn)
     private fun spacer(w: Float) = Key(Codes.NONE, "", w, Kind.SPACER)
+    private fun gap(w: Float) = Key(Codes.NONE, "", w, Kind.GAP)
     private fun special(code: Int, label: String, w: Float) = Key(code, label, w, Kind.SPECIAL)
     private fun shift(w: Float) = Key(Codes.SHIFT, "", w, Kind.SPECIAL)
     private fun backspace(w: Float) = Key(Codes.BACKSPACE, "", w, Kind.SPECIAL)
@@ -104,10 +108,23 @@ object Layouts {
     private val abcKey = Key(Codes.LETTERS, "ABC", 2.5f, Kind.SPECIAL)
     private val enterKey = Key(Codes.ENTER, "", 2.5f, Kind.ACTION)
     private val numpad: Array<Array<Key>> = numpadRows(side("-"), side("."), arrayOf(abcKey, digit("0", "+"), digit(","), enterKey))
+
+    /**
+     * The number numpad without the keys the field cannot take (L20, D129): Android's number fields accept a minus only when they are "signed" and a point only when
+     * they are "decimal". A missing key leaves a gap ([Kind.GAP], also kept by the split keyboard), so the digits stay where the fingers know them. The plus on a long press of 0 goes with the minus.
+     */
+    private fun numberPad(minus: Boolean, point: Boolean): Array<Array<Key>> = numpadRows(
+        if (minus) side("-") else gap(2.5f),
+        if (point) side(".") else gap(2.5f),
+        arrayOf(abcKey, digit("0", if (minus) "+" else null), if (point) digit(",") else gap(2.5f), enterKey),
+    )
+    private val numpadWhole: Array<Array<Key>> = numberPad(minus = false, point = false)
+    private val numpadSigned: Array<Array<Key>> = numberPad(minus = true, point = false)
+    private val numpadDecimal: Array<Array<Key>> = numberPad(minus = false, point = true)
     private val numpadPhone: Array<Array<Key>> = numpadRows(side("+"), abcKey, arrayOf(digit("*"), digit("0", "+"), digit("#"), enterKey))
     private val numpadDate: Array<Array<Key>> = numpadRows(side("/"), side(":"), arrayOf(abcKey, digit("0"), digit("-", "."), enterKey))
 
-    val pages: Array<Array<Array<Key>>> = arrayOf(letters, symbols, symbols2, numpad, numpadPhone, numpadDate)
+    val pages: Array<Array<Array<Key>>> = arrayOf(letters, symbols, symbols2, numpad, numpadPhone, numpadDate, numpadWhole, numpadSigned, numpadDecimal)
 
     /** The optional number row (G1.5, a setting): KeyboardView puts it above the rows of the letters page. */
     val numberRow: Array<Key> = arrayOf(c("1"), c("2"), c("3"), c("4"), c("5"), c("6"), c("7"), c("8"), c("9"), c("0"))
@@ -204,8 +221,8 @@ object Layouts {
         )
     }
 
-    private val probhatPages: Array<Array<Array<Key>>> by lazy { arrayOf(probhatLetters, symbols, symbols2, numpad, numpadPhone, numpadDate) }
-    private val nationalPages: Array<Array<Array<Key>>> by lazy { arrayOf(nationalLetters, symbols, symbols2, numpad, numpadPhone, numpadDate) }
+    private val probhatPages: Array<Array<Array<Key>>> by lazy { arrayOf(probhatLetters, symbols, symbols2, numpad, numpadPhone, numpadDate, numpadWhole, numpadSigned, numpadDecimal) }
+    private val nationalPages: Array<Array<Array<Key>>> by lazy { arrayOf(nationalLetters, symbols, symbols2, numpad, numpadPhone, numpadDate, numpadWhole, numpadSigned, numpadDecimal) }
 
     /** The pages for [language]: the letters page follows the layout, the two symbol pages are shared. The same array comes back every time. */
     fun pages(language: Language): Array<Array<Array<Key>>> = when (language) {

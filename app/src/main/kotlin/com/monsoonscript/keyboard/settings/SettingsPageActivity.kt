@@ -10,6 +10,7 @@ import android.widget.Toast
 import com.monsoonscript.keyboard.R
 import com.monsoonscript.keyboard.ime.LearnSettings
 import com.monsoonscript.keyboard.prefs.Prefs
+import com.monsoonscript.keyboard.view.KeyVolume
 import com.monsoonscript.keyboard.view.SpaceDrag
 import com.monsoonscript.keyboard.theme.ThemesActivity
 
@@ -87,9 +88,12 @@ class SettingsPageActivity : ThemedActivity() {
             val sources = listOf(R.string.settings_sound_android, R.string.settings_sound_builtin).map { getString(it) }
             page.content.add(choiceRow(getString(R.string.settings_sound_source), Prefs.SOUND_SOURCE, sources, Prefs.SOUND_ANDROID))
             page.content.add(note(getString(R.string.settings_sound_source_note)))
+            page.content.add(sliderRow(getString(R.string.settings_sound_volume), Prefs.SOUND_VOLUME, KeyVolume.MIN, KeyVolume.MAX, KeyVolume.MAX) { "$it%" })
+            page.content.add(note(getString(R.string.settings_sound_volume_note)))
             page.content.add(buttonRow(getString(R.string.settings_sound_settings), getString(R.string.settings_sound_settings_summary)) { openSoundSettings() })
             val delays = listOf(R.string.settings_press_short, R.string.settings_press_normal, R.string.settings_press_long).map { getString(it) }
             page.content.add(choiceRow(getString(R.string.settings_long_press), Prefs.LONG_PRESS, delays, Prefs.LONG_PRESS_NORMAL))
+            page.content.add(switchRow(getString(R.string.settings_show_hints), getString(R.string.settings_show_hints_summary), Prefs.SHOW_HINTS, true))
         }
         return page
     }

@@ -351,6 +351,8 @@ class MonsoonIme : InputMethodService(), KeyboardView.Listener {
         if (host != null && mode == KeyboardMode.SPLIT) keyboard?.setSplit(true, Prefs.splitGapPercent(this, host?.landscape() ?: false) / 100f) // the gap sliders
         keyboard?.setSpaceDrag(Prefs.spaceDrag(this), Prefs.dragDelayMs(this), Prefs.dragStepDp(this))
         keyboard?.setTypingFeel(Prefs.vibration(this), Prefs.keySound(this), Prefs.soundSource(this) == Prefs.SOUND_BUILTIN, Prefs.longPressMs(this))
+        keyboard?.setKeySoundVolume(Prefs.soundVolume(this))
+        keyboard?.setShowHints(Prefs.showHints(this))
         showSuggestions = Prefs.showSuggestions(this)
         nextWord = Prefs.nextWord(this)
         typedFirst = Prefs.typedFirst(this)

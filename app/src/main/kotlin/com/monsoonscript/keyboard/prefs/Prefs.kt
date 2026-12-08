@@ -59,6 +59,8 @@ object Prefs {
     const val SOUND_ANDROID = 0
     const val SOUND_BUILTIN = 1
     const val LONG_PRESS = "typing_long_press" // Int: 0 Short, 1 Normal, 2 Long
+    const val SOUND_VOLUME = "typing_sound_volume" // Int 10..100 (%), default 100 = as before (L22, D129)
+    const val SHOW_HINTS = "typing_show_hints" // the small long-press letters on the keys, default on (L22, D129)
     const val VIB_NORMAL = 2
     const val LONG_PRESS_NORMAL = 1
 
@@ -143,6 +145,10 @@ object Prefs {
     fun soundSource(context: Context): Int = of(context).getInt(SOUND_SOURCE, SOUND_ANDROID).coerceIn(SOUND_ANDROID, SOUND_BUILTIN)
 
     /** How long a key is held before its long-press (hint character, globe menu) fires. */
+    fun soundVolume(context: Context): Int = of(context).getInt(SOUND_VOLUME, 100).coerceIn(10, 100)
+
+    fun showHints(context: Context): Boolean = of(context).getBoolean(SHOW_HINTS, true)
+
     fun longPressMs(context: Context): Long = when (of(context).getInt(LONG_PRESS, LONG_PRESS_NORMAL)) {
         0 -> 220L
         2 -> 450L

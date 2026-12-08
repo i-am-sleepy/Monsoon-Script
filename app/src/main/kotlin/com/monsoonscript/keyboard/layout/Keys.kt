@@ -31,6 +31,9 @@ object Kind {
     const val SPACE = 3
     const val SPACER = 4
     const val STRIP = 5
+
+    /** An empty cell that keeps its width, draws nothing and takes no touch (the numpad without a minus or a point, L20): unlike a [SPACER] the split keyboard keeps it. */
+    const val GAP = 6
 }
 
 /**

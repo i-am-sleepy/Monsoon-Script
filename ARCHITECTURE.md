@@ -222,6 +222,7 @@ The strip's mic icon is drawn but does nothing yet. Everything else below is pla
 
 ## Numpad (L15, D124)
 - `layout/NumpadFields.pageFor(inputType)` picks the page (pure, tested in `NumpadTest`); `Layouts.PAGE_NUMPAD / _PHONE / _DATE` are three more pages of every language (4 rows of weight 10, side column = `Kind.SPECIAL` char keys); `KeyboardView` never swaps digits for Bangla ones there (`bnDigitsOn`, `hintOf`). `MonsoonIme.onStartInputView` sets the page and keeps the owner's ABC choice on a restart of the same field. Setting `auto_numpad` (default on).
+- Number fields get only the keys they accept (L20, D129): `NumpadFields.numberPage` reads the signed / decimal flags and picks `Layouts.PAGE_NUMPAD_WHOLE / _SIGNED / _DECIMAL` (pages 6-8, `PAGE_COUNT` 9); a missing key is a `Kind.GAP` (blank, no touch, kept by the split keyboard, unlike `Kind.SPACER`). Key feel (L22, D129): `Prefs.SHOW_HINTS` (`KeyboardView.setShowHints`) and `Prefs.SOUND_VOLUME` (`view/KeyVolume`, applied in `KeyboardView.click`).
 
 ## Keyboard modes (L14, D116)
 - `modes/KeyboardMode` (the ids that are saved), `modes/KeyboardModes.all` (the tiles of the Modes panel), `modes/ModeGeometry` (pure numbers: one-handed width 80%, floating scale limits, fraction <-> pixel, edge snapping; tested in `ModeGeometryTest`).

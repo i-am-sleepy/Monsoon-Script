@@ -514,6 +514,8 @@ class KeyboardView(context: Context) : View(context) {
     private var builtinSound = false
     private var clicks: ClickSound? = null // exists only while the built-in click is selected and the view is attached
     private var longPressMs = LONG_PRESS_MS
+    private var soundPercent = KeyVolume.MAX // L22: the click volume
+    private var showHints = true // L22: the small corner letters (a long press still types them)
     private var tapEffect: VibrationEffect? = null
     private var longEffect: VibrationEffect? = null
     private val vibrator: Vibrator? by lazy { context.getSystemService(Vibrator::class.java) }
@@ -539,6 +541,18 @@ class KeyboardView(context: Context) : View(context) {
             tapEffect = pulse(if (light) 25L else 80L)
             longEffect = pulse(if (light) 40L else 130L)
         }
+    }
+
+    /** The key click volume, a percentage (see [KeyVolume]). */
+    fun setKeySoundVolume(percent: Int) {
+        soundPercent = KeyVolume.clamp(percent)
+    }
+
+    /** Show or hide the small long-press letters in the corner of the keys. Long-pressing a key still types its hint, and the bubble still shows it while you hold. */
+    fun setShowHints(on: Boolean) {
+        if (showHints == on) return
+        showHints = on
+        invalidate()
     }
 
     private fun pulse(ms: Long): VibrationEffect = VibrationEffect.createOneShot(ms, VibrationEffect.DEFAULT_AMPLITUDE)
@@ -581,7 +595,7 @@ class KeyboardView(context: Context) : View(context) {
     private fun click(code: Int) {
         if (!keySound) return
         if (builtinSound) {
-            clicks?.play(code)
+            clicks?.play(code, KeyVolume.gain(soundPercent))
             return
         }
         val effect = when (code) {
@@ -590,7 +604,7 @@ class KeyboardView(context: Context) : View(context) {
             Codes.ENTER -> AudioManager.FX_KEYPRESS_RETURN
             else -> AudioManager.FX_KEYPRESS_STANDARD
         }
-        audio?.playSoundEffect(effect)
+        if (KeyVolume.isFull(soundPercent)) audio?.playSoundEffect(effect) else audio?.playSoundEffect(effect, KeyVolume.gain(soundPercent))
     }
 
     /** Called by the IME after it checked the editor's auto-capitalization mode. Never overrides caps lock. */
@@ -747,12 +761,14 @@ class KeyboardView(context: Context) : View(context) {
             var x = pad
             for (k in h.left) {
                 val kw = k.weight * unit
-                kl.add(k); rl.add(RectF(x, top, x + kw, top + rh)); x += kw
+                if (k.kind != Kind.GAP) { kl.add(k); rl.add(RectF(x, top, x + kw, top + rh)) }
+                x += kw
             }
             x = w - pad - h.rightWeight * unit
             for (k in h.right) {
                 val kw = k.weight * unit
-                kl.add(k); rl.add(RectF(x, top, x + kw, top + rh)); x += kw
+                if (k.kind != Kind.GAP) { kl.add(k); rl.add(RectF(x, top, x + kw, top + rh)) }
+                x += kw
             }
         }
     }
@@ -813,7 +829,7 @@ class KeyboardView(context: Context) : View(context) {
                 var kx = padX
                 for (k in row) {
                     val kw = k.weight * unit
-                    if (k.kind != Kind.SPACER) {
+                    if (k.kind != Kind.SPACER && k.kind != Kind.GAP) {
                         kl.add(k); rl.add(RectF(kx, top, kx + kw, top + rh))
                     }
                     kx += kw
@@ -1060,7 +1076,7 @@ class KeyboardView(context: Context) : View(context) {
         when (k.code) {
             Codes.CHAR -> {
                 c.drawText(faceOf(k), cx, cy + letterBase, letterPaint)
-                val hint = hintDrawnOf(k)
+                val hint = if (showHints) hintDrawnOf(k) else null
                 if (hint != null) {
                     val small = hint.length > 2 // "ZWNJ" / "ZWJ" must still fit in the corner
                     if (small) hintPaint.textSize = rowH * 0.15f * keyTextScale

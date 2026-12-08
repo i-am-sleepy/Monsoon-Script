@@ -45,7 +45,8 @@ class ClickSound(context: Context) {
         }
     }
 
-    fun play(code: Int) {
+    /** [gain] 0..1 is the volume of the click (the setting, see [KeyVolume]); it still follows the system sound volume. */
+    fun play(code: Int, gain: Float = 1f) {
         if (silentMode()) return
         val k = when (code) {
             Codes.SPACE, Codes.ENTER -> 1
@@ -53,7 +54,7 @@ class ClickSound(context: Context) {
             else -> 0
         }
         val id = ids[k]
-        if (id != 0) pool.play(id, 1f, 1f, 1, 0, 1f)
+        if (id != 0) pool.play(id, gain, gain, 1, 0, 1f)
     }
 
     fun release() {
