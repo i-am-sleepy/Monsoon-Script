@@ -119,6 +119,10 @@
     <string name="settings_sound_settings_summary">Only needed for Android\'s click. Opens the sound page; turn on Touch sounds or Touch tone there (the name differs between phones).</string>
     <string name="settings_sound_settings_failed">Could not open Android settings. Open Settings > Sound yourself.</string>
     <string name="settings_long_press">Long-press delay</string>
+    <string name="settings_hide_rude">Hide rude words</string>
+    <string name="settings_hide_rude_summary">Keeps swear words and slurs out of suggestions and out of typo fixes, even ones you have typed yourself. What you type is never changed.</string>
+    <string name="settings_show_bubble">Show key bubble</string>
+    <string name="settings_show_bubble_summary">The letter that pops up above a key while you press it. Holding a key still shows its long-press hint.</string>
     <string name="settings_show_hints">Show long-press hints</string>
     <string name="settings_show_hints_summary">The small letters in the corner of the keys. Turn off for cleaner keys: holding a key still types its hint.</string>
     <string name="settings_sound_volume">Click volume</string>

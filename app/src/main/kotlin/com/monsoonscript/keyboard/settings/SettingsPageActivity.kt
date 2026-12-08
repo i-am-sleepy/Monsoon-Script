@@ -94,6 +94,7 @@ class SettingsPageActivity : ThemedActivity() {
             val delays = listOf(R.string.settings_press_short, R.string.settings_press_normal, R.string.settings_press_long).map { getString(it) }
             page.content.add(choiceRow(getString(R.string.settings_long_press), Prefs.LONG_PRESS, delays, Prefs.LONG_PRESS_NORMAL))
             page.content.add(switchRow(getString(R.string.settings_show_hints), getString(R.string.settings_show_hints_summary), Prefs.SHOW_HINTS, true))
+            page.content.add(switchRow(getString(R.string.settings_show_bubble), getString(R.string.settings_show_bubble_summary), Prefs.SHOW_BUBBLE, true))
         }
         return page
     }
@@ -125,6 +126,7 @@ class SettingsPageActivity : ThemedActivity() {
             page.content.add(note(getString(R.string.settings_calc_note)))
             page.content.add(header(getString(R.string.settings_correct_header)))
             page.content.add(switchRow(getString(R.string.settings_autocorrect), getString(R.string.settings_autocorrect_summary), Prefs.AUTOCORRECT, false))
+            page.content.add(switchRow(getString(R.string.settings_hide_rude), getString(R.string.settings_hide_rude_summary), Prefs.HIDE_RUDE, true))
             page.content.add(header(getString(R.string.settings_personal_header)))
             page.content.add(switchRow(getString(R.string.settings_learn), getString(R.string.settings_learn_summary), Prefs.LEARN, true))
             page.content.add(buttonRow(getString(R.string.settings_clear), getString(R.string.settings_clear_summary)) { confirmClear() })

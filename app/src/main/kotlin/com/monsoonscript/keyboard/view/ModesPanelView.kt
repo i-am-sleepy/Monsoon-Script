@@ -194,6 +194,13 @@ class ModesPanelView(context: Context, private var pal: KeyboardView.Palette) : 
                 c.drawRoundRect(tmp, dp(2f), dp(2f), stroke)
                 c.drawLine(selEnd + dp(5f), r.top + h * 0.58f, selEnd + dp(5f), r.top + h * 0.84f, stroke)
             }
+            ModeEntry.Icon.NUMPAD -> { // a 3 x 3 grid of dots: the number keys (L20)
+                for (row in 0..2) for (col in 0..2) {
+                    val dx = sl + dp(8f) + col * ((sr - sl - dp(16f)) / 2f)
+                    val dy = r.top + h * (0.22f + 0.28f * row)
+                    c.drawLine(dx, dy, dx, dy, stroke)
+                }
+            }
             ModeEntry.Icon.TRANSLATE -> { // an A and a foreign letter with an arrow between them (L18)
                 c.drawLine(sl + dp(5f), r.top + h * 0.52f, sl + dp(10f), r.top + h * 0.20f, stroke)
                 c.drawLine(sl + dp(10f), r.top + h * 0.20f, sl + dp(15f), r.top + h * 0.52f, stroke)

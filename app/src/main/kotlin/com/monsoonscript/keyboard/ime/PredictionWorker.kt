@@ -8,6 +8,7 @@ import com.monsoonscript.keyboard.predict.Bridge
 import com.monsoonscript.keyboard.predict.Corrector
 import com.monsoonscript.keyboard.predict.LangPack
 import com.monsoonscript.keyboard.predict.Predictor
+import com.monsoonscript.keyboard.predict.RudeWords
 import com.monsoonscript.keyboard.predict.TextNorm
 import com.monsoonscript.keyboard.predict.UserStats
 import com.monsoonscript.keyboard.predict.WeightedPack
@@ -42,7 +43,7 @@ class PredictionWorker(
 
     private class Request(
         val seq: Int, val mode: Mode, val typed: String, val prefix: String,
-        val w1: String?, val w2: String?, val capitalizeStart: Boolean, val typedFirst: Boolean, val autoCorrect: Boolean,
+        val w1: String?, val w2: String?, val capitalizeStart: Boolean, val typedFirst: Boolean, val autoCorrect: Boolean, val hideRude: Boolean,
     )
 
     private val appContext = context.applicationContext
@@ -63,6 +64,7 @@ class PredictionWorker(
     private val predictor = Predictor(stats)
     private var store: UserStore? = null
     private var userLoaded = false
+    private var rude: RudeWords? = null // loaded on the first request that asks for it (L19, D130)
     private var flushQueued = false
 
     /**
@@ -73,10 +75,10 @@ class PredictionWorker(
      */
     fun request(
         seq: Int, mode: Mode, typed: String, prefix: String, w1: String?, w2: String?, capitalizeStart: Boolean, typedFirst: Boolean = true,
-        autoCorrect: Boolean = false,
+        autoCorrect: Boolean = false, hideRude: Boolean = true,
     ) {
         val h = handler ?: start()
-        if (pending.getAndSet(Request(seq, mode, typed, prefix, w1, w2, capitalizeStart, typedFirst, autoCorrect)) == null) h.post(drain)
+        if (pending.getAndSet(Request(seq, mode, typed, prefix, w1, w2, capitalizeStart, typedFirst, autoCorrect, hideRude)) == null) h.post(drain)
     }
 
     /** The owner undid the fix of [word] (`TextNorm.key` form) or chose to keep it: never fix it again (until the keyboard process restarts; a learned word stays known). */
@@ -189,7 +191,11 @@ class PredictionWorker(
         if (packs.isEmpty()) return Out(emptyList())
         val typing = r.prefix.isNotEmpty()
         val withTyped = typing && r.typedFirst
-        val keys = predictor.predict(packs, r.prefix, r.w1, r.w2, if (withTyped) RESULTS - 1 else RESULTS)
+        val want = if (withTyped) RESULTS - 1 else RESULTS
+        // L19, D130: with "Hide rude words" on, the owner's own learned words are filtered too: ask for a few more, then keep the first clean ones
+        val rudeList = if (r.hideRude) rudeWords() else RudeWords.NONE
+        val keys = if (r.hideRude) predictor.predict(packs, r.prefix, r.w1, r.w2, want + RUDE_SPARE).filter { !rudeList.isRude(it) }.take(want)
+        else predictor.predict(packs, r.prefix, r.w1, r.w2, want)
         val words = keys.map { TextNorm.matchCase(r.typed, it, r.capitalizeStart) }
         // While a word is typed its first choice is the word as typed (D54, like Gboard): tapping it just adds the space. Nothing to offer = no strip.
         val plain = if (withTyped && words.isNotEmpty()) listOf(r.typed) + words else words
@@ -198,6 +204,7 @@ class PredictionWorker(
         // Typo fix (L8, D69). A sure fix goes first and the word as typed second (the IME draws it in quotes and applies the fix on space);
         // an unsure one is only a candidate behind the typed word, to be tapped.
         val fix = en?.let { Corrector.correct(it, rom, stats, r.typed, r.w1, r.capitalizeStart, rejected) } ?: return Out(plain)
+        if (r.hideRude && rudeList.isRude(TextNorm.key(fix.word))) return Out(plain) // never fix a typo INTO a rude word
         val cased = TextNorm.matchCase(r.typed, fix.word, r.capitalizeStart)
         val rest = words.filter { it != cased && it != r.typed }
         val list = when {
@@ -206,6 +213,17 @@ class PredictionWorker(
             else -> listOf(cased) + rest
         }
         return Out(list.take(RESULTS), if (fix.auto) cased else null)
+    }
+
+    private fun rudeWords(): RudeWords {
+        rude?.let { return it }
+        val loaded = try {
+            RudeWords.parse(assets.open(RudeWords.ASSET).bufferedReader(Charsets.UTF_8).use { it.readText() })
+        } catch (e: IOException) {
+            RudeWords.NONE // no list: nothing extra is hidden (the dictionary itself is clean)
+        }
+        rude = loaded
+        return loaded
     }
 
     /** Banglish -> Bangla links for Banglish next-word suggestions (D54), loaded on the first Banglish context. Worker thread. */
@@ -226,6 +244,7 @@ class PredictionWorker(
 
     private companion object {
         const val RESULTS = 3
+        const val RUDE_SPARE = 4 // extra candidates asked for so that filtering rude ones still leaves a full strip
         const val FLUSH_DELAY_MS = 8_000L
     }
 }

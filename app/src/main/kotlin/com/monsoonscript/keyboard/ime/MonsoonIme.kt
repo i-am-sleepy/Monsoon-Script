@@ -231,6 +231,7 @@ class MonsoonIme : InputMethodService(), KeyboardView.Listener {
     // ---- auto-correction (L8, D69): off by default, English typing only. See predict/Corrector and ARCHITECTURE.md
 
     private var autoCorrect = false
+    private var hideRude = true // L19, D130: read with the other settings, not per key press
 
     /** The fix the worker found for [typed]; space applies it while the typed word is still the same. Never read from the strip (shortcut texts may come first, E3.7). */
     private class PendingFix(val typed: String, val fix: String)
@@ -353,10 +354,12 @@ class MonsoonIme : InputMethodService(), KeyboardView.Listener {
         keyboard?.setTypingFeel(Prefs.vibration(this), Prefs.keySound(this), Prefs.soundSource(this) == Prefs.SOUND_BUILTIN, Prefs.longPressMs(this))
         keyboard?.setKeySoundVolume(Prefs.soundVolume(this))
         keyboard?.setShowHints(Prefs.showHints(this))
+        keyboard?.setShowKeyBubble(Prefs.showBubble(this))
         showSuggestions = Prefs.showSuggestions(this)
         nextWord = Prefs.nextWord(this)
         typedFirst = Prefs.typedFirst(this)
         autoCorrect = Prefs.autoCorrect(this)
+        hideRude = Prefs.hideRude(this)
         if (!autoCorrect) {
             pendingFix = null
             lastFix = null
@@ -815,6 +818,7 @@ class MonsoonIme : InputMethodService(), KeyboardView.Listener {
             when (tool) {
                 ModeEntry.Tool.EDIT -> showEdit()
                 ModeEntry.Tool.TRANSLATE -> showTranslate()
+                ModeEntry.Tool.NUMPAD -> keyboard?.setPage(Layouts.PAGE_NUMPAD) // L20, D130: the number numpad by hand, in any field; ABC goes back
             }
         }
 
@@ -1550,7 +1554,7 @@ class MonsoonIme : InputMethodService(), KeyboardView.Listener {
         val seq = ++predSeq
         val w = predWorker ?: PredictionWorker(this, ::onPredictionResult).also { predWorker = it }
         val mode = if (language.isBangla) PredictionWorker.Mode.BANGLA else PredictionWorker.Mode.ENGLISH
-        w.request(seq, mode, tracker.typed, prefix, w1, tracker.w2, tracker.atSentenceStart, typedFirst, autoCorrect && !language.isBangla)
+        w.request(seq, mode, tracker.typed, prefix, w1, tracker.w2, tracker.atSentenceStart, typedFirst, autoCorrect && !language.isBangla, hideRude)
     }
 
     private fun learnWord(prev: String?, word: String) {

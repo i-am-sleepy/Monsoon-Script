@@ -516,6 +516,7 @@ class KeyboardView(context: Context) : View(context) {
     private var longPressMs = LONG_PRESS_MS
     private var soundPercent = KeyVolume.MAX // L22: the click volume
     private var showHints = true // L22: the small corner letters (a long press still types them)
+    private var showBubble = true // L22: the letter bubble above a pressed key (the long-press hint bubble stays)
     private var tapEffect: VibrationEffect? = null
     private var longEffect: VibrationEffect? = null
     private val vibrator: Vibrator? by lazy { context.getSystemService(Vibrator::class.java) }
@@ -546,6 +547,13 @@ class KeyboardView(context: Context) : View(context) {
     /** The key click volume, a percentage (see [KeyVolume]). */
     fun setKeySoundVolume(percent: Int) {
         soundPercent = KeyVolume.clamp(percent)
+    }
+
+    /** Show or hide the letter bubble above a pressed key. The bubble that shows a long-press hint while you hold stays, it tells what will be typed. */
+    fun setShowKeyBubble(on: Boolean) {
+        if (showBubble == on) return
+        showBubble = on
+        invalidate()
     }
 
     /** Show or hide the small long-press letters in the corner of the keys. Long-pressing a key still types its hint, and the bubble still shows it while you hold. */
@@ -938,7 +946,7 @@ class KeyboardView(context: Context) : View(context) {
             if (ptrHint[s]) {
                 val hint = hintDrawnOf(ks[i])
                 if (hint != null) drawBubble(canvas, hint, rs[i]) // held long enough: the bubble shows the hint, typed on release
-            } else if (!ptrLong[s] && ks[i].kind == Kind.CHAR) {
+            } else if (showBubble && !ptrLong[s] && ks[i].kind == Kind.CHAR) {
                 drawBubble(canvas, faceOf(ks[i]), rs[i])
             }
         }

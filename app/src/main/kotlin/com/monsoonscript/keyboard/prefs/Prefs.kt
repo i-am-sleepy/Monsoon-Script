@@ -90,6 +90,8 @@ object Prefs {
     const val DRAG_SPEED = "typing_drag_speed" // Int 1 (slow) .. 10 (fast)
 
     // auto-correction (L8, D69): default OFF; English typing only
+    const val HIDE_RUDE = "suggest_hide_rude" // L19, D130: keep rude words out of suggestions and typo fixes, also learned ones; default on
+    const val SHOW_BUBBLE = "typing_key_bubble" // L22, D130: the letter bubble above a pressed key; default on
     const val AUTOCORRECT = "suggest_autocorrect"
 
     // suggestions and learning (D42)
@@ -166,6 +168,10 @@ object Prefs {
     fun calcRadians(context: Context): Boolean = of(context).getInt(CALC_ANGLE, 0) == 1
 
     fun autoCorrect(context: Context): Boolean = of(context).getBoolean(AUTOCORRECT, false)
+
+    fun hideRude(context: Context): Boolean = of(context).getBoolean(HIDE_RUDE, true)
+
+    fun showBubble(context: Context): Boolean = of(context).getBoolean(SHOW_BUBBLE, true)
 
     fun spaceDrag(context: Context): Boolean = of(context).getBoolean(SPACE_DRAG, true)
 

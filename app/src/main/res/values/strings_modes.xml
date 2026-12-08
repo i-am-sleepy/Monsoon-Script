@@ -14,6 +14,7 @@
     <string name="mode_edit">Edit text</string>
     <!-- the translate panel (L18, D128) -->
     <string name="mode_translate">Translate</string>
+    <string name="mode_numpad">Numpad</string>
     <string name="translate_detect">Detect</string>
     <string name="translate_detect_language">Detect language</string>
     <string name="translate_done">Done</string>

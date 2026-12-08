@@ -15,5 +15,6 @@ object KeyboardModes {
         ModeEntry(KeyboardMode.SPLIT, R.string.mode_split, ModeEntry.Icon.SPLIT),
         ModeEntry(null, R.string.mode_edit, ModeEntry.Icon.EDIT, ModeEntry.Tool.EDIT), // L17, D127: not a mode, it opens the edit panel
         ModeEntry(null, R.string.mode_translate, ModeEntry.Icon.TRANSLATE, ModeEntry.Tool.TRANSLATE), // L18, D128: the translate panel
+        ModeEntry(null, R.string.mode_numpad, ModeEntry.Icon.NUMPAD, ModeEntry.Tool.NUMPAD), // L20, D130: opens the number numpad by hand
     )
 }
