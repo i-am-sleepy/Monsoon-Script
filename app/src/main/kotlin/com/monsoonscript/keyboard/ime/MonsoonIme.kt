@@ -80,6 +80,7 @@ import com.monsoonscript.keyboard.modes.ModeGeometry
 import com.monsoonscript.keyboard.settings.SetupActivity
 import com.monsoonscript.keyboard.view.CutoutRoot
 import com.monsoonscript.keyboard.view.ModeHost
+import com.monsoonscript.keyboard.view.EdgeLook
 import com.monsoonscript.keyboard.view.EditPanelView
 import com.monsoonscript.keyboard.view.TranslatePanelView
 import com.monsoonscript.keyboard.view.ModesPanelView
@@ -1426,6 +1427,7 @@ class MonsoonIme : InputMethodService(), KeyboardView.Listener {
         override fun onPicker(open: Boolean) {
             val kb = keyboard ?: return
             val panel = translatePanel ?: return
+            edgeFill.invalidateSelf() // the bottom bar follows the look: the language list is a full panel, the compact panel keeps the keys' picture
             if (open) { // the language list takes the whole panel: the keys step aside
                 flushSearchComposing()
                 kb.setStripVisible(true)
@@ -1750,11 +1752,13 @@ class MonsoonIme : InputMethodService(), KeyboardView.Listener {
     }
 
     /** Which look of the picture is showing: the small windows (voice typing, a panel's search bar), a secondary panel (full emoji / clipboard) or the keys. */
-    private fun edgeMode(): Int = when {
-        voicePanel?.visibility == View.VISIBLE || panelSearch -> KeyboardView.MODE_SMALL
-        shownPanel != null -> KeyboardView.MODE_SECONDARY
-        else -> KeyboardView.MODE_KEYS
-    }
+    private fun edgeMode(): Int = EdgeLook.mode(
+        voicePanelUp = voicePanel?.visibility == View.VISIBLE,
+        searchTyping = panelSearch,
+        translateUp = translatePanelUp(),
+        translatePickerOpen = translatePanel?.isPickerOpen() == true,
+        otherPanelUp = shownPanel != null,
+    )
 
     /**
      * The notch option (L10 step 2c, D112): with it on, the keyboard window is allowed to reach under the camera cutout (landscape), otherwise it keeps the system's
