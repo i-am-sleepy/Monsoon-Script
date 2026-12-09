@@ -43,7 +43,7 @@ object Layouts {
             c("y", 1f, "6"), c("u", 1f, "7"), c("i", 1f, "8"), c("o", 1f, "9"), c("p", 1f, "0"),
         ),
         arrayOf(
-            spacer(0.5f), c("a"), c("s"), c("d"), c("f"), c("g"), c("h"), c("j"), c("k"), c("l"), spacer(0.5f),
+            spacer(0.5f), c("a", 1f, "@"), c("s"), c("d"), c("f"), c("g"), c("h"), c("j"), c("k"), c("l"), spacer(0.5f),
         ),
         arrayOf(
             shift(1.5f), c("z"), c("x"), c("c"), c("v"), c("b"), c("n"), c("m"), backspace(1.5f),
