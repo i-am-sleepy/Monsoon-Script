@@ -64,7 +64,7 @@ claude-l = Avro typing + suggestions, claude-e = layouts, claude-g = settings, c
 - [~] L20 (claude-l) Numpad polish: DONE the numpad shows only the keys a number field accepts (D129, CI #153 green) and a Numpad tile in the Modes grid opens it by hand (D130, 1e01b7d, CI #154 green); waits for the owner's phone test (Needs user #43).
 - [~] L21 (claude-l) Calculator polish (history list, copy the answer): not started, waits for the owner's design choice (I will ask again when it is the next task).
 - [~] L22 (claude-l) Key feel settings: DONE hints switch + click volume slider (D129, CI #153 green) and the key bubble switch (D130); waits for the owner's phone test (Needs user #43).
-- [~] L23 (claude-l) The @ as a long-press hint on the a key (owner request 2026-12-08; D132): built; waits for the owner's phone test (Needs user #43 item 6).
+- [~] L23 (claude-l) The @ as a long-press hint on the a key (owner request 2026-12-08; D132): built (8b6c766, CI #156 green); waits for the owner's phone test (Needs user #43 item 6).
 
 ## Hand-offs between Claudes (keep these; warn the others if you must break one)
 - Language switching has ONE entry point: `MonsoonIme.setLanguage(l: Language)`. The pill, space-bar swipe and claude-s's Ctrl+Space call it; nobody adds a second path.
