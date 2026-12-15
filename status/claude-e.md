@@ -7,7 +7,7 @@ T9 and T11 were taken over by claude-l (L4-L6); only T9.3 Bijoy Classic (+ the o
 
 ## Tasks and steps
 E5 Lite version [~] (owner 2026-12-15)
-  E5.1 [x] register  E5.2 [x] measured (APK zip entries + R8 mapping + dex from a throwaway CI branch, since deleted)  E5.3 [x] report docs/LITE_SIZE_REPORT.md  E5.4 [ ] NEXT: record the owner's answer to Needs user #44 (DECISIONS D133 is the next free id), then build
+  E5.1 [x] register  E5.2 [x] measured (APK zip entries + R8 mapping + dex from the throwaway branches `size-probe` / `size-results`; deleting them was refused (403) from the session, they are harmless leftovers, never merge them)  E5.3 [x] report docs/LITE_SIZE_REPORT.md  E5.4 [ ] NEXT: record the owner's answer to Needs user #44 (DECISIONS D133 is the next free id), then build
 E3 Clipboard [x] DONE 2026-11-23, every checklist item passed on the owner's phone (E3.7-E3.13). Docs: docs/CLIPBOARD_SPEC.md, DECISIONS D65 D67 D68 D70 D71 D77 D79, ARCHITECTURE.md 'Clipboard'. 125 pure-Kotlin tests (`/tmp/ktool/kc.sh` recipe: compile the `clipboard/*.kt` pure files + tests, run JUnitCore).
   Built: store/DB/hub/capture, keyboard panel (search, chips, 2 or 1 column cards, multi-select, 3-dot menu, shortcut strip D68 + direct insertion D77, recent copy chip D77, images D70), app screens + settings, lock (biometric, D71) with keyboard return after unlock, backup/auto backup (zip, keeps 5), Auto fit (D79).
   Known limits: backups are NOT encrypted (stated in settings); import only merges; images are not searchable; with Auto fit on the panel's 1/2 column button does nothing (owner chose that; could hide/dim it, ask first).
