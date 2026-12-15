@@ -71,6 +71,7 @@ jobs:
           gradle --stacktrace :app:assembleRelease 2>&1 | tee build.log # both apps: full and lite (E5)
 
       - name: Publish rolling release
+        id: publish
         if: steps.build.outcome == 'success' && github.ref == 'refs/heads/main'
         env:
           GH_TOKEN: ${{ github.token }}
@@ -88,14 +89,24 @@ jobs:
             echo
             echo "Signed with: $SIGNED"
           } > notes.txt
-          gh release delete latest --yes --cleanup-tag 2>/dev/null || true
-          gh release create latest MonsoonScript.apk MonsoonLite.apk --prerelease --target "$GITHUB_SHA" \
-            --title "Latest build (#${{ github.run_number }})" --notes-file notes.txt
+          # Replace the rolling release. Errors are shown (build #157 lost its publish to a delete that failed silently) and the delete is retried;
+          # if the old release still cannot go, its files are replaced in place so the download link never points at an old build.
+          for i in 1 2 3; do
+            if gh release delete latest --yes --cleanup-tag; then break; fi
+            echo "delete of the old release failed (try $i)"; sleep 8
+          done
+          if ! gh release create latest MonsoonScript.apk MonsoonLite.apk --prerelease --target "$GITHUB_SHA" \
+            --title "Latest build (#${{ github.run_number }})" --notes-file notes.txt; then
+            echo "create failed; replacing the files of the existing release"
+            gh release upload latest MonsoonScript.apk MonsoonLite.apk --clobber
+            gh release edit latest --title "Latest build (#${{ github.run_number }})" --notes-file notes.txt --prerelease
+          fi
 
       - name: Publish CI status
         if: always() && github.ref == 'refs/heads/main'
         env:
           RESULT: ${{ steps.build.outcome }}
+          PUBLISH: ${{ steps.publish.outcome }}
           TESTS: ${{ steps.tests.outcome }}
           SIGNED: ${{ steps.sign.outputs.signed }}
         run: |
@@ -103,6 +114,7 @@ jobs:
           mkdir -p "$d"
           {
             if [ "$TESTS" != "success" ]; then RESULT="FAILED (unit tests: ${TESTS:-not-run})"; fi
+            if [ "$RESULT" = "success" ] && [ "$PUBLISH" = "failure" ]; then RESULT="FAILED (the build is fine but publishing the release failed)"; fi
             echo "result: ${RESULT:-not-run}"
             echo "tests: ${TESTS:-not-run}"
             echo "run: #${{ github.run_number }} ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
