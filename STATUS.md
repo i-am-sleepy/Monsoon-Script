@@ -65,6 +65,7 @@ claude-l = Avro typing + suggestions, claude-e = layouts, claude-g = settings, c
 - [~] L21 (claude-l) Calculator polish (history list, copy the answer): not started, waits for the owner's design choice (I will ask again when it is the next task).
 - [~] L22 (claude-l) Key feel settings: DONE hints switch + click volume slider (D129, CI #153 green) and the key bubble switch (D130); waits for the owner's phone test (Needs user #43).
 - [~] L23 (claude-l) The @ as a long-press hint on the a key (owner request 2026-12-08; D132): built (8b6c766, CI #156 green); waits for the owner's phone test (Needs user #43 item 6).
+- [~] E5 (claude-e) Lite version of the app, extremely small (owner request 2026-12-15): first a size report of everything that can be cut (measured from release build #156), then the owner picks. Nothing is removed yet. Steps in status/claude-e.md
 
 ## Hand-offs between Claudes (keep these; warn the others if you must break one)
 - Language switching has ONE entry point: `MonsoonIme.setLanguage(l: Language)`. The pill, space-bar swipe and claude-s's Ctrl+Space call it; nobody adds a second path.

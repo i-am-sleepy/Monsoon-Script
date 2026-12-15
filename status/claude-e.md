@@ -6,6 +6,8 @@ T9 and T11 were taken over by claude-l (L4-L6); only T9.3 Bijoy Classic (+ the o
 (none; the older ones are condensed under "Shared code facts" below)
 
 ## Tasks and steps
+E5 Lite version [~] (owner 2026-12-15)
+  E5.1 [x] register  E5.2 [~] measure: APK zip entries + R8 mapping via throwaway branch `size-probe` (results on branch `size-results`)  E5.3 [ ] report to owner, then he picks what goes
 E3 Clipboard [x] DONE 2026-11-23, every checklist item passed on the owner's phone (E3.7-E3.13). Docs: docs/CLIPBOARD_SPEC.md, DECISIONS D65 D67 D68 D70 D71 D77 D79, ARCHITECTURE.md 'Clipboard'. 125 pure-Kotlin tests (`/tmp/ktool/kc.sh` recipe: compile the `clipboard/*.kt` pure files + tests, run JUnitCore).
   Built: store/DB/hub/capture, keyboard panel (search, chips, 2 or 1 column cards, multi-select, 3-dot menu, shortcut strip D68 + direct insertion D77, recent copy chip D77, images D70), app screens + settings, lock (biometric, D71) with keyboard return after unlock, backup/auto backup (zip, keeps 5), Auto fit (D79).
   Known limits: backups are NOT encrypted (stated in settings); import only merges; images are not searchable; with Auto fit on the panel's 1/2 column button does nothing (owner chose that; could hide/dim it, ask first).
