@@ -86,28 +86,17 @@ import com.monsoonscript.keyboard.view.TranslatePanelView
 import com.monsoonscript.keyboard.view.ModesPanelView
 import com.monsoonscript.keyboard.view.KeyboardView
 import com.monsoonscript.keyboard.view.SearchablePanel
-import com.monsoonscript.keyboard.view.VaultPanelView
 import com.monsoonscript.keyboard.view.VoicePanelView
-import com.monsoonscript.keyboard.autofill.PendingSave
-import com.monsoonscript.keyboard.autofill.SaveHandoff
-import com.monsoonscript.keyboard.autofill.SaveRules
-import com.monsoonscript.keyboard.vault.Browsers
-import com.monsoonscript.keyboard.vault.EntryEditActivity
-import com.monsoonscript.keyboard.vault.GeneratorDialog
-import com.monsoonscript.keyboard.vault.VaultHub
-import com.monsoonscript.keyboard.vault.VaultMainActivity
-import com.monsoonscript.keyboard.vault.VaultPickerModel
-import com.monsoonscript.keyboard.vault.VaultPrefs
-import com.monsoonscript.keyboard.vault.VaultUnlockActivity
 import com.monsoonscript.keyboard.voice.CrashLog
 import com.monsoonscript.keyboard.voice.VoiceInput
 import com.monsoonscript.keyboard.voice.VoiceLang
 import java.io.IOException
 import com.monsoonscript.keyboard.theme.ThemeStore
 import com.monsoonscript.keyboard.theme.palette
-import com.monsoonscript.keyboard.autofill.InlineStrip
-import com.monsoonscript.keyboard.autofill.InlineStripHost
 import android.annotation.TargetApi
+
+/** How long after an unlock prompt was started its end still counts as ours (the clipboard key's and the password picker's). */
+internal const val UNLOCK_OPEN_MS = 120_000L
 
 /**
  * The keyboard service.
@@ -124,13 +113,13 @@ import android.annotation.TargetApi
  */
 class MonsoonIme : InputMethodService(), KeyboardView.Listener {
 
-    private var keyboard: KeyboardView? = null
+    internal var keyboard: KeyboardView? = null
 
     private var language = Language.ENGLISH
     private var lastBangla = Language.AVRO
 
     /** Created on first use of Avro (loads the autocorrect dictionary from assets, a few ms). */
-    private var composer: PhoneticComposer? = null
+    internal var composer: PhoneticComposer? = null
 
     /** Direct conversion without autocorrect: the reference the suggestion search ranks against. Created with [composer]. */
     private var plainConverter: AvroPhoneticConverter? = null
@@ -155,7 +144,7 @@ class MonsoonIme : InputMethodService(), KeyboardView.Listener {
     )
 
     /** The run of characters since the last space (shortcuts). It also keeps [calcRun] in step: every place that feeds, clears or rebuilds the one does the same to the other. */
-    private val triggerRun = object : TriggerRun() {
+    internal val triggerRun = object : TriggerRun() {
         override fun clear() {
             super.clear()
             calcRun.clear()
@@ -181,17 +170,17 @@ class MonsoonIme : InputMethodService(), KeyboardView.Listener {
     /** The shortcuts offered right now. Their texts are the FIRST entries of [suggestions]: never use those for auto-correction. */
     private var shortcutHits: List<ClipShortcut> = emptyList()
     private var openClipboardAfterUnlock = 0L // uptime of the clipboard key press that started the unlock prompt (D71), 0 = none
-    private var unlockEndedAt = 0L // uptime when that prompt ended (unlocked or cancelled), 0 = still running or none (E3.12)
-    private var unlockOk = false
-    private var unlockRetries = 0
-    private val mainHandler = Handler(Looper.getMainLooper())
+    internal var unlockEndedAt = 0L // uptime when that prompt ended (unlocked or cancelled), 0 = still running or none (E3.12)
+    internal var unlockOk = false
+    internal var unlockRetries = 0
+    internal val mainHandler = Handler(Looper.getMainLooper())
 
     /** What the word engines last asked the strip to show, before the shortcut candidates were put in front. */
     private var engineWords: List<String> = emptyList()
 
     /** Password, URL and e-mail fields get the typed letters as they are, even in a Bangla mode. */
     private var composingAllowed = true
-    private var lastEditAt = 0L
+    internal var lastEditAt = 0L
 
     private val avroActive: Boolean get() = language == Language.AVRO && composingAllowed
 
@@ -205,7 +194,7 @@ class MonsoonIme : InputMethodService(), KeyboardView.Listener {
      * committed (the word being composed joins it when it is committed), so while a word is composed the strip shows the Avro dictionary
      * words and only after it the next-word predictions from the Bangla pack.
      */
-    private val tracker = WordTracker()
+    internal val tracker = WordTracker()
 
     /** Background predictions, started on the first request. */
     private var predWorker: PredictionWorker? = null
@@ -265,7 +254,7 @@ class MonsoonIme : InputMethodService(), KeyboardView.Listener {
 
     // ---- emoji (E2, D56) and clipboard (E3, D65) panels: one of them replaces the keys; while searching it sits above the keys and typed text goes to the query, not the editor
 
-    private var root: LinearLayout? = null
+    internal var root: LinearLayout? = null
 
     // ---- keyboard modes (L14, D116): the top view of the window lays the keyboard out as normal, one-handed (left / right) or floating
     private var host: ModeHost? = null
@@ -283,7 +272,7 @@ class MonsoonIme : InputMethodService(), KeyboardView.Listener {
     private var emojiPreloadScheduled = false
 
     /** The panel that is on screen in place of the keys (emoji or clipboard); null while the keys show. */
-    private var shownPanel: View? = null
+    internal var shownPanel: View? = null
         set(value) {
             field = value
             edgeFill.invalidateSelf() // keys, a secondary panel or a small window: the bottom bar follows
@@ -291,14 +280,14 @@ class MonsoonIme : InputMethodService(), KeyboardView.Listener {
     private val searchPanel: SearchablePanel? get() = shownPanel as? SearchablePanel
 
     /** Typing into a panel's search bar: [searchBuf] holds the finished part of the query, the Avro composer the word in progress. */
-    private var panelSearch = false
+    internal var panelSearch = false
         set(value) {
             if (field != value) {
                 field = value
                 edgeFill.invalidateSelf() // the bottom bar follows the look that is showing
             }
         }
-    private val searchBuf = StringBuilder()
+    internal val searchBuf = StringBuilder()
     private var searchCaret = 0 // the voice panel's text box has a caret that can be moved; other panels always type at the end of the query
 
     /** Recents are not kept in password fields or when the app asks for no personalized learning (incognito). */
@@ -310,17 +299,11 @@ class MonsoonIme : InputMethodService(), KeyboardView.Listener {
     private var clipPanel: ClipboardPanelView? = null
     private var clipModel: ClipPanelModel? = null
 
-    // ---- password picker (E1.14, D27 / D29 / D87): the key icon in the strip opens it in place of the keys; what it types never reaches the learning (D42)
-    private var vaultPanel: VaultPanelView? = null
-    private var vaultModel: VaultPickerModel? = null
-    private var vaultPrefsCache: VaultPrefs? = null
-    private var vaultPackage = "" // the app whose field has the keyboard (EditorInfo.packageName), for "This app"
-    private var fieldIsPassword = false
-    private var openVaultAfterUnlock = 0L // uptime of the "Unlock" tap that opened the see-through unlock card, 0 = none
-    private var vaultAfterUnlock = false // the unlock that just ended was the picker's (not the clipboard's)
-    private var vaultCardUp = false // the see-through unlock card is on screen (from the "Unlock" tap until it has gone)
-    private var vaultReturnPackage = "" // the app the picker was opened in: only a field of that app gets the keyboard / picker back after the card
-    private var vaultLearnBlock = false // something from the vault was typed into this field: nothing typed after it is learned until the field is gone
+    internal var fieldIsPassword = false
+        private set
+
+    /** The password manager's part of the keyboard (picker, unlock card, Autofill chips). The lite flavor's does nothing (E5). */
+    private val passwords: PasswordPart = ImePasswords(this)
 
     init {
         tracker.onWord = { prev, word -> learnWord(prev, word) }
@@ -386,7 +369,7 @@ class MonsoonIme : InputMethodService(), KeyboardView.Listener {
         val hub = ClipHub.get(this)
         clipHub = hub
         hub.onUnlockFinished = { ok -> unlockFinished(ok) }
-        VaultHub.onUnlockFinished = { ok -> vaultUnlockFinished(ok) }
+        passwords.attach()
         hub.start()
         clipCapture = ClipCapture(this, hub).also { it.start() }
         hub.onCopied = { refreshRecentChip() }
@@ -409,17 +392,7 @@ class MonsoonIme : InputMethodService(), KeyboardView.Listener {
         }
         r.addView(v, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         root = r
-        // E1.21: Android 11+ Autofill chips sit in a bar over the strip, so the input view is a frame that holds the keyboard column and that bar.
-        var top: View = r
-        inlineBar = null
-        if (Build.VERSION.SDK_INT >= 30) {
-            val frame = FrameLayout(this)
-            frame.addView(r, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-            val bar = InlineStripHost(this) { (keyboard?.palette?.bg ?: Color.BLACK) to (keyboard?.palette?.textMuted ?: Color.GRAY) }
-            frame.addView(bar, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, v.stripHeightPx(), Gravity.TOP))
-            inlineBar = bar
-            top = frame
-        }
+        var top: View = passwords.wrapInputView(r, v)
         // L14: the keyboard sits in the mode host (normal / one-handed / floating); the host is the view the window shows
         val h = ModeHost(this) { keyboard?.palette }
         h.listener = modeListener
@@ -434,8 +407,7 @@ class MonsoonIme : InputMethodService(), KeyboardView.Listener {
         emojiPanel = null
         clipPanel = null
         clipModel = null
-        vaultPanel = null
-        vaultModel = null
+        passwords.forgetViews()
         modesPanel = null
         editPanel = null // a lazily built panel must be forgotten with the input view it lived in
         translatePanel = null
@@ -449,39 +421,13 @@ class MonsoonIme : InputMethodService(), KeyboardView.Listener {
         return top
     }
 
-    // ---- E1.21 (D102): Autofill chips in the strip, Android 11+. The vault's Autofill service answers; this only asks and hosts what comes back (autofill/InlineStrip.kt).
-
-    /** The bar over the strip that hosts the chips; null below Android 11 (the dropdown menu is used there). */
-    private var inlineBar: InlineStripHost? = null
+    // ---- E1.21 (D102): Autofill chips in the strip, Android 11+ (the password manager's part).
 
     @TargetApi(Build.VERSION_CODES.R)
-    override fun onCreateInlineSuggestionsRequest(uiExtras: Bundle): InlineSuggestionsRequest? {
-        val kb = keyboard ?: return null
-        if (!VaultPrefs(this).hasVault) return null // nothing of ours to suggest; another Autofill service may still use the dropdown
-        return try {
-            InlineStrip.request(this, uiExtras, kb.stripHeightPx())
-        } catch (_: RuntimeException) {
-            null // never let Autofill break typing: the dropdown stays
-        }
-    }
+    override fun onCreateInlineSuggestionsRequest(uiExtras: Bundle): InlineSuggestionsRequest? = passwords.inlineRequest(uiExtras)
 
     @TargetApi(Build.VERSION_CODES.R)
-    override fun onInlineSuggestionsResponse(response: InlineSuggestionsResponse): Boolean {
-        val bar = inlineBar ?: return false
-        if (panelSearch || shownPanel != null) return false // the strip is not on screen: Android falls back to its dropdown
-        return try {
-            bar.show(response.inlineSuggestions)
-            true
-        } catch (_: RuntimeException) {
-            bar.clear()
-            false
-        }
-    }
-
-    /** The owner typed: the chips make way for the strip, like the clipboard chip. */
-    private fun inlineTyped() {
-        if (Build.VERSION.SDK_INT >= 30) inlineBar?.let { if (it.showing) it.dismiss() }
-    }
+    override fun onInlineSuggestionsResponse(response: InlineSuggestionsResponse): Boolean = passwords.inlineResponse(response)
 
     /** No full-screen extract UI in landscape (Gboard does not either). */
     override fun onEvaluateFullscreenMode(): Boolean = false
@@ -504,12 +450,8 @@ class MonsoonIme : InputMethodService(), KeyboardView.Listener {
      */
     private fun returningFromUnlock(): Boolean {
         if (unlockEndedAt == 0L || SystemClock.uptimeMillis() - unlockEndedAt >= RETURN_MS) return false
-        return !vaultAfterUnlock || vaultEditorIsBack()
+        return passwords.returnAllowed()
     }
-
-    /** True when a real field of the app the picker was opened in has the keyboard again and the unlock card is gone (E1.14: never for the card's own field or another app). */
-    private fun vaultEditorIsBack(info: EditorInfo? = currentInputEditorInfo): Boolean =
-        !vaultCardUp && currentInputStarted && info != null && info.inputType != InputType.TYPE_NULL && info.packageName == vaultReturnPackage
 
     /** The keyboard may be asked to show only while a field is attached; without one the request opens a keyboard with no text field (owner report, 2026-11-25). */
     private fun editorAttached(): Boolean {
@@ -521,7 +463,7 @@ class MonsoonIme : InputMethodService(), KeyboardView.Listener {
     private fun unlockFinished(ok: Boolean) {
         val pressed = openClipboardAfterUnlock
         if (pressed == 0L || SystemClock.uptimeMillis() - pressed >= UNLOCK_OPEN_MS) return // not ours, or too long ago
-        vaultAfterUnlock = false
+        passwords.forgetReturn()
         unlockEndedAt = SystemClock.uptimeMillis()
         unlockOk = ok
         unlockRetries = 0
@@ -529,20 +471,14 @@ class MonsoonIme : InputMethodService(), KeyboardView.Listener {
     }
 
     /** The keyboard is up after the prompt: the clipboard panel opens when it worked, on cancel the keys stay. May run more than once (a field can start twice). */
-    private fun openPanelAfterUnlock() {
-        if (vaultAfterUnlock) { // the picker's unlock card: unlocked = the picker opens again; cancelled = the keys stay (the owner closed it on purpose)
-            if (!unlockOk || !vaultEditorIsBack()) return
-            vaultAfterUnlock = false // used up: later fields start on the keys
-            unlockEndedAt = 0L
-            mainHandler.post { if (shownPanel?.visibility != View.VISIBLE && vaultEditorIsBack()) showVault() }
-            return
-        }
+    internal fun openPanelAfterUnlock() {
+        if (passwords.handleReturn()) return // the picker's unlock card
         if (!unlockOk || clipHub?.lockOpen() != true) return
         mainHandler.post { if (shownPanel?.visibility != View.VISIBLE) showClipboard() }
     }
 
     /** Ask the system to show the keyboard again a few times (the app's field may not be back yet the first time). */
-    private fun showKeyboardAfterUnlock() {
+    internal fun showKeyboardAfterUnlock() {
         if (!returningFromUnlock() || isInputViewShown) return
         if (editorAttached()) { // a request without a field would open a keyboard with no text field
             try {
@@ -619,7 +555,7 @@ class MonsoonIme : InputMethodService(), KeyboardView.Listener {
         super.onStartInputView(info, restarting)
         if (!restarting) {
             closePanels() // a new field starts on the letter keys (a restart of the same field keeps the panel)
-            if (Build.VERSION.SDK_INT >= 30) inlineBar?.reset() // and may show Autofill chips again
+            passwords.onNewField() // may show Autofill chips again
         }
         if (panelSearch) flushSearchComposing() else composer?.clear()
         dropSuggestions()
@@ -631,7 +567,7 @@ class MonsoonIme : InputMethodService(), KeyboardView.Listener {
         learnAllowed = predictionAllowed && !noLearning && LearnSettings.enabled(this)
         emojiRecents = !noLearning && !isPasswordField(inputType)
         fieldIsPassword = isPasswordField(inputType)
-        vaultPackage = info?.packageName ?: ""
+        passwords.onField(info)
         clipCapture?.fieldAllowed = emojiRecents // nothing copied while a password / incognito field has the keyboard is saved (D65)
         clipHub?.store?.purge() // apply the limit and auto-delete age
         tracker.reset(null)
@@ -663,7 +599,7 @@ class MonsoonIme : InputMethodService(), KeyboardView.Listener {
 
     override fun onFinishInputView(finishingInput: Boolean) {
         super.onFinishInputView(finishingInput)
-        if (Build.VERSION.SDK_INT >= 30) inlineBar?.clear()
+        passwords.onFinishInputView()
         clipHub?.lock?.setPanelOpen(false) // the keyboard went away: the lock timer starts now
         currentInputConnection?.finishComposingText()
         composer?.clear()
@@ -681,18 +617,18 @@ class MonsoonIme : InputMethodService(), KeyboardView.Listener {
     override fun onFinishInput() {
         super.onFinishInput()
         clipCapture?.fieldAllowed = true
-        vaultLearnBlock = false // the field the vault typed into is gone
+        passwords.onFinishInput()
     }
 
     override fun onTrimMemory(level: Int) {
         super.onTrimMemory(level)
-        if (vaultCardUp) CrashLog.note(this, "memory warning (trim level $level) while the vault unlock card is up")
+        passwords.onTrimMemory(level)
     }
 
     override fun onDestroy() {
         clipHub?.onCopied = null
         clipHub?.onUnlockFinished = null
-        VaultHub.onUnlockFinished = null
+        passwords.detach()
         clipCapture?.stop()
         clipCapture = null
         Prefs.of(this).unregisterOnSharedPreferenceChangeListener(prefsListener)
@@ -1497,7 +1433,7 @@ class MonsoonIme : InputMethodService(), KeyboardView.Listener {
      * after a space or punctuation, a tapped suggestion, a language switch) the strip keeps painting the old candidates until the answer
      * replaces them (G4), at most [HELD_MS]; a tap on them does nothing meanwhile.
      */
-    private fun dropSuggestions(keepShown: Boolean = false) {
+    internal fun dropSuggestions(keepShown: Boolean = false) {
         worker?.cancel()
         predWorker?.cancel()
         predSeq++ // an answer still on its way is stale now
@@ -1524,7 +1460,7 @@ class MonsoonIme : InputMethodService(), KeyboardView.Listener {
         triggerRun.reset(before)
     }
 
-    private fun resyncAndPredict() {
+    internal fun resyncAndPredict() {
         if (!predicting || composer?.isComposing == true) {
             if (stripHeld && composer?.isComposing != true) dropSuggestions() // no answer is coming: end the hold at once
             return
@@ -1560,7 +1496,7 @@ class MonsoonIme : InputMethodService(), KeyboardView.Listener {
     }
 
     private fun learnWord(prev: String?, word: String) {
-        if (!learnAllowed || vaultLearnBlock) return
+        if (!learnAllowed || passwords.learnBlocked) return
         if (word.length == 1 && word[0] < '\u0980') return // single Latin letters are not worth remembering
         val w = predWorker ?: PredictionWorker(this, ::onPredictionResult).also { predWorker = it }
         w.learn(prev, word)
@@ -1926,7 +1862,7 @@ class MonsoonIme : InputMethodService(), KeyboardView.Listener {
         val ic = currentInputConnection ?: return
         lastFix = null // any typing ends the chance to undo the last fix
         clipHub?.recent?.dismiss() // typing means the chip is not wanted
-        inlineTyped()
+        passwords.typed()
         if (text != " ") skipTrigger = null
         if (text == " " && applyDirectShortcut(ic)) return
         if (text == " " && applyAutoFix(ic)) return
@@ -1998,7 +1934,7 @@ class MonsoonIme : InputMethodService(), KeyboardView.Listener {
             searchBackspace()
             return
         }
-        inlineTyped()
+        passwords.typed()
         val comp = composer
         val ic = currentInputConnection
         if (avroActive && comp != null && comp.isComposing && ic != null) {
@@ -2255,7 +2191,7 @@ class MonsoonIme : InputMethodService(), KeyboardView.Listener {
     }
 
     /** Back to the keys (ABC key, Insert, new field, keyboard hidden). Safe to call when the panel was never shown. */
-    private fun closeVoicePanel() {
+    internal fun closeVoicePanel() {
         val panel = voicePanel ?: return
         if (panel.visibility != View.VISIBLE) return
         voice?.panelClose()
@@ -2356,7 +2292,7 @@ class MonsoonIme : InputMethodService(), KeyboardView.Listener {
         return p
     }
 
-    private fun setPanelHeight(h: Int) {
+    internal fun setPanelHeight(h: Int) {
         val p = shownPanel ?: return
         val lp = p.layoutParams ?: return
         if (lp.height != h) {
@@ -2399,7 +2335,7 @@ class MonsoonIme : InputMethodService(), KeyboardView.Listener {
     }
 
     /** Back to the keys (ABC key, new field, keyboard hidden). Safe to call when the panel was never shown. */
-    private fun closeEmoji() {
+    internal fun closeEmoji() {
         val panel = emojiPanel ?: return
         if (panel.visibility != View.VISIBLE) return
         if (panelSearch) composer?.clear()
@@ -2428,7 +2364,7 @@ class MonsoonIme : InputMethodService(), KeyboardView.Listener {
     }
 
     /** The search pill was tapped: the panel shrinks to the results row and the real keys come back below it. */
-    private fun startSearchTyping() {
+    internal fun startSearchTyping() {
         val kb = keyboard ?: return
         val panel = searchPanel ?: return
         kb.cancelAll()
@@ -2444,7 +2380,7 @@ class MonsoonIme : InputMethodService(), KeyboardView.Listener {
     }
 
     /** Leave the keys and show the results (or all emoji when the query is blank / was cleared) in the grid. */
-    private fun endSearchTyping(clear: Boolean) {
+    internal fun endSearchTyping(clear: Boolean) {
         val kb = keyboard ?: return
         val panel = searchPanel ?: return
         flushSearchComposing()
@@ -2458,14 +2394,14 @@ class MonsoonIme : InputMethodService(), KeyboardView.Listener {
         setPanelHeight(kb.desiredHeight())
     }
 
-    private fun clearSearch() {
+    internal fun clearSearch() {
         searchBuf.setLength(0)
         composer?.clear()
         searchPanel?.setQuery("")
     }
 
     /** The Avro word in progress becomes plain query text. */
-    private fun flushSearchComposing() {
+    internal fun flushSearchComposing() {
         val comp = composer ?: return
         if (comp.isComposing) {
             val t = comp.text()
@@ -2482,7 +2418,7 @@ class MonsoonIme : InputMethodService(), KeyboardView.Listener {
     /** Where typing goes in [searchBuf]: at the caret in the voice panel's text box, at the end for every other panel. */
     private fun caretPos(): Int = if (voicePanelUp()) searchCaret.coerceIn(0, searchBuf.length) else searchBuf.length
 
-    private fun updateSearchQuery() {
+    internal fun updateSearchQuery() {
         val comp = composer
         val composing = if (comp != null && comp.isComposing) comp.text() else ""
         if (translatePanelUp()) { // L18: the translate box shows the text, and every change restarts the live translation
@@ -2522,8 +2458,7 @@ class MonsoonIme : InputMethodService(), KeyboardView.Listener {
     private fun queryLimit(): Int = when {
         voicePanel != null && shownPanel === voicePanel -> VOICE_TEXT_LIMIT
         translatePanelUp() -> TRANSLATE_TEXT_LIMIT
-        vaultModel?.adding == true && shownPanel === vaultPanel -> FORM_TEXT_LIMIT // the add form's password may be long
-        else -> MAX_QUERY
+        else -> passwords.queryLimit(shownPanel) ?: MAX_QUERY
     }
 
     private fun searchBackspace() {
@@ -2543,221 +2478,16 @@ class MonsoonIme : InputMethodService(), KeyboardView.Listener {
         updateSearchQuery()
     }
 
-    // ---- password picker (E1.14)
+    // ---- password picker (E1.14): the work is in the flavor's ImePasswords
 
     override fun onVaultKey() {
         commitComposingIfAny()
-        showVault()
+        passwords.show()
     }
 
     override fun onTranslateKey() {
         commitComposingIfAny()
         showTranslate()
-    }
-
-    private fun vaultPrefs(): VaultPrefs = vaultPrefsCache ?: VaultPrefs(this).also { vaultPrefsCache = it }
-
-    /** Every vault call goes to the vault process on the client's own worker thread; the answers come back on the main thread. */
-    private val vaultBackend = object : VaultPickerModel.Backend {
-        private fun client() = VaultHub.client(this@MonsoonIme)
-        override fun status(done: (Result<com.monsoonscript.vault.VaultStatus>) -> Unit) = client().async({ it.status() }, done)
-        override fun info(done: (Result<com.monsoonscript.vault.VaultInfo>) -> Unit) = client().async({ it.info() }, done)
-        override fun forApp(packageName: String, done: (Result<List<com.monsoonscript.vault.EntrySummary>>) -> Unit) = client().async({ it.forApp(packageName) }, done)
-        override fun summaries(ids: List<String>, done: (Result<List<com.monsoonscript.vault.EntrySummary>>) -> Unit) = client().async({ it.summaries(ids) }, done)
-        override fun list(groupId: String?, done: (Result<com.monsoonscript.vault.GroupListing>) -> Unit) = client().async({ it.list(groupId) }, done)
-        override fun search(query: String, done: (Result<List<com.monsoonscript.vault.EntrySummary>>) -> Unit) = client().async({ it.search(query) }, done)
-        override fun password(id: String, done: (Result<CharArray>) -> Unit) = client().async({ it.password(id) }, done)
-        override fun otpCode(id: String, done: (Result<com.monsoonscript.vault.OtpCode?>) -> Unit) = client().async({ it.otpCode(id) }, done)
-        override fun addLogin(login: VaultPickerModel.NewLogin, done: (Result<com.monsoonscript.vault.Change>) -> Unit) {
-            // A website is found again by its address; an app by the custom field KeePassDX writes for it (D32). The keyboard cannot see a site, so only the app is tied.
-            val draft = com.monsoonscript.vault.EntryDraft(
-                id = null,
-                groupId = login.groupId,
-                title = login.title,
-                username = login.username,
-                password = login.password,
-                url = "",
-                notes = "",
-                fields = login.appPackage?.let { listOf(com.monsoonscript.vault.FieldItem(SaveRules.APP_FIELD, it, false)) } ?: emptyList(),
-            )
-            client().async({ it.saveEntry(draft) }, done)
-        }
-    }
-
-    private val vaultHost = object : VaultPickerModel.Host {
-        override val vaultConfigured: Boolean get() = vaultPrefs().hasVault
-        override fun fieldIsPassword(): Boolean = this@MonsoonIme.fieldIsPassword
-        override fun typeText(text: String) = typeFromVault(text)
-        override fun typePassword(chars: CharArray) = typeFromVault(java.nio.CharBuffer.wrap(chars))
-        override fun recentIds(): List<String> = vaultPrefs().recentIds
-        override fun noteUsed(id: String) {
-            val prefs = vaultPrefs()
-            prefs.recentIds = VaultPickerModel.pushRecent(prefs.recentIds, id)
-        }
-
-        override fun describe(e: Throwable): String = VaultHub.message(this@MonsoonIme, e)
-        override fun changed() {
-            vaultPanel?.onModelChanged()
-        }
-
-        override fun closePicker() {
-            closeVault()
-            refreshAutoCaps()
-            dropSuggestions() // no suggestions made from what the vault just typed
-        }
-
-        override fun after(delayMs: Long, block: () -> Unit) {
-            mainHandler.postDelayed(block, delayMs) // the model drops it when the panel or entry changed meanwhile
-        }
-
-        override fun suggestedTitle(): String {
-            val pkg = vaultPackage
-            if (pkg.isBlank() || Browsers.isBrowser(pkg) || pkg == packageName) return ""
-            return try {
-                packageManager.getApplicationLabel(packageManager.getApplicationInfo(pkg, 0)).toString()
-            } catch (_: Exception) {
-                "" // Android may hide the app from the keyboard: the owner types the title
-            }
-        }
-
-        override fun appToTie(): String? = Browsers.tiePackage(vaultPackage, packageName)
-
-        override fun generatePassword(): String = GeneratorDialog.generateSaved(this@MonsoonIme)
-
-        override fun openAddScreen(login: VaultPickerModel.NewLogin) {
-            val token = SaveHandoff.put(PendingSave(login.appPackage.orEmpty(), null, login.username, login.password, login.title, login.groupId))
-            launch(EntryEditActivity.intentFromKeyboard(this@MonsoonIme, login.groupId, token))
-        }
-    }
-
-    private val vaultListener = object : VaultPanelView.Listener {
-        override fun onBackspace() = this@MonsoonIme.onBackspace()
-
-        override fun onClose() {
-            closeVault()
-            refreshAutoCaps()
-            resyncAndPredict()
-        }
-
-        override fun onSearchTap() = startSearchTyping()
-
-        override fun onSearchBack() = endSearchTyping(clear = true)
-
-        override fun onSearchClear() = clearSearch()
-
-        override fun onUnlock() {
-            if (vaultCardUp && SystemClock.uptimeMillis() - openVaultAfterUnlock < UNLOCK_OPEN_MS) return // already asking
-            vaultCardUp = true
-            vaultReturnPackage = vaultPackage
-            vaultAfterUnlock = false
-            openVaultAfterUnlock = SystemClock.uptimeMillis()
-            unlockEndedAt = 0L
-            CrashLog.note(this@MonsoonIme, "vault unlock card: started from $vaultPackage")
-            launch(Intent(this@MonsoonIme, VaultUnlockActivity::class.java))
-        }
-
-        override fun onOpenApp() = launch(Intent(this@MonsoonIme, VaultMainActivity::class.java))
-
-        override fun onLockNow() {
-            VaultHub.client(this@MonsoonIme).async({ it.lock() }) { vaultPanel?.open(vaultPackage) }
-        }
-
-        override fun onFormFlush() {
-            if (panelSearch) flushSearchComposing() // the word in progress goes into the box that had the keys
-        }
-
-        override fun onFormEdit(text: String) {
-            composer?.clear()
-            searchBuf.setLength(0)
-            searchBuf.append(text) // the buffer holds the box's text before the keys come up, so nothing stale reaches the panel
-            if (!panelSearch) startSearchTyping() else updateSearchQuery()
-        }
-
-        override fun onRetry() {
-            vaultPanel?.open(vaultPackage)
-        }
-    }
-
-    /**
-     * Text from the vault goes into the editor in one commit. It is not typed text: the word tracker forgets what it knew, and until the field is gone nothing typed
-     * is learned any more (D42: a user name or password must never end up in the word lists, however a later re-reading of the field would see it).
-     */
-    private fun typeFromVault(text: CharSequence) {
-        val ic = currentInputConnection ?: return
-        ic.commitText(text, 1)
-        lastEditAt = SystemClock.uptimeMillis()
-        vaultLearnBlock = true
-        tracker.reset(null)
-        triggerRun.clear()
-    }
-
-    /** The unlock card ended ([VaultHub.onUnlockFinished]). Like the clipboard prompt: the keyboard and the picker come back by themselves. */
-    private fun vaultUnlockFinished(ok: Boolean) {
-        val pressed = openVaultAfterUnlock
-        openVaultAfterUnlock = 0L
-        vaultCardUp = false
-        CrashLog.note(this, "vault unlock card: ended ok=$ok after ${SystemClock.uptimeMillis() - pressed} ms")
-        if (pressed == 0L || SystemClock.uptimeMillis() - pressed >= UNLOCK_OPEN_MS) return // not ours, or too long ago
-        vaultAfterUnlock = true
-        unlockEndedAt = SystemClock.uptimeMillis()
-        unlockOk = ok
-        unlockRetries = 0
-        // The card is gone now. The app's field usually starts again by itself a moment later (onStartInput / onStartInputView carry on from there); if it is already back, carry on now.
-        if (vaultEditorIsBack()) {
-            if (isInputViewShown) openPanelAfterUnlock() else showKeyboardAfterUnlock()
-        }
-    }
-
-    private fun ensureVaultPanel(): VaultPanelView? {
-        vaultPanel?.let { return it }
-        val r = root ?: return null
-        val kb = keyboard ?: return null
-        val model = VaultPickerModel(vaultBackend, vaultHost)
-        val p = VaultPanelView(this, kb.palette, model)
-        p.listener = vaultListener
-        p.visibility = View.GONE
-        r.addView(p, 0, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, kb.desiredHeight()))
-        vaultModel = model
-        vaultPanel = p
-        return p
-    }
-
-    /** The picker replaces the keys, at the same height so the window does not jump. */
-    private fun showVault() {
-        val kb = keyboard ?: return
-        val panel = ensureVaultPanel() ?: return
-        closeEmoji()
-        closeClipboard()
-        closeVoicePanel()
-        kb.cancelAll()
-        panelSearch = false
-        searchBuf.setLength(0)
-        composer?.clear()
-        dropSuggestions()
-        panel.setSearching(false)
-        panel.setPalette(kb.palette)
-        kb.setStripVisible(true)
-        kb.visibility = View.GONE
-        shownPanel = panel
-        setPanelHeight(kb.desiredHeight())
-        panel.visibility = View.VISIBLE
-        panel.open(vaultPackage)
-    }
-
-    /** Back to the keys (ABC key, a password was typed, new field, keyboard hidden). Safe to call when the picker was never shown. */
-    private fun closeVault() {
-        val panel = vaultPanel ?: return
-        if (panel.visibility != View.VISIBLE) return
-        if (panelSearch) composer?.clear()
-        panelSearch = false
-        searchBuf.setLength(0)
-        panel.close()
-        panel.setSearching(false)
-        panel.visibility = View.GONE
-        if (shownPanel === panel) shownPanel = null
-        val kb = keyboard ?: return
-        kb.setStripVisible(true)
-        kb.visibility = View.VISIBLE
     }
 
     // ---- clipboard panel (E3, D65)
@@ -2767,7 +2497,7 @@ class MonsoonIme : InputMethodService(), KeyboardView.Listener {
         val hub = clipHub
         if (hub != null && !hub.lockOpen()) { // the clipboard lock (D71): the prompt first; the panel opens by itself when the keyboard comes back
             openClipboardAfterUnlock = SystemClock.uptimeMillis()
-            vaultAfterUnlock = false
+            passwords.forgetReturn()
             unlockEndedAt = 0L
             launch(ClipUnlockActivity.intent(this))
             return
@@ -2780,7 +2510,7 @@ class MonsoonIme : InputMethodService(), KeyboardView.Listener {
         closeEmoji()
         closeClipboard()
         closeVoicePanel()
-        closeVault()
+        passwords.close()
         closeModes()
         closeEdit()
         closeTranslate()
@@ -2895,7 +2625,7 @@ class MonsoonIme : InputMethodService(), KeyboardView.Listener {
     }
 
     /** Back to the keys (ABC key, new field, keyboard hidden). Safe to call when the panel was never shown. */
-    private fun closeClipboard() {
+    internal fun closeClipboard() {
         clipHub?.lock?.setPanelOpen(false)
         val panel = clipPanel ?: return
         if (panel.visibility != View.VISIBLE) return
@@ -2974,7 +2704,7 @@ class MonsoonIme : InputMethodService(), KeyboardView.Listener {
     }
 
     /** Start an activity from the service (a new task is required); an app that cannot handle the intent is ignored. */
-    private fun launch(intent: Intent) {
+    internal fun launch(intent: Intent) {
         intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         try {
             startActivity(intent)
@@ -2983,7 +2713,7 @@ class MonsoonIme : InputMethodService(), KeyboardView.Listener {
         }
     }
 
-    private fun refreshAutoCaps() {
+    internal fun refreshAutoCaps() {
         // Capitals mean different letters in Avro Phonetic (Dhaka vs dhaka), so never auto-capitalize in Bangla.
         if (language.isBangla) {
             keyboard?.applyAutoCaps(false)
@@ -2999,7 +2729,6 @@ class MonsoonIme : InputMethodService(), KeyboardView.Listener {
         const val DARI = "।"
         const val RESYNC_CHARS = 80
         const val EMOJI_PRELOAD_MS = 3000L
-        const val UNLOCK_OPEN_MS = 120_000L
         const val RETURN_MS = 10_000L // after the unlock prompt: how long the keyboard and its panel come back by themselves (E3.12)
         const val SHOW_RETRY_MS = 350L
         const val SHOW_RETRIES = 5
@@ -3007,7 +2736,6 @@ class MonsoonIme : InputMethodService(), KeyboardView.Listener {
         const val MAX_SHORTCUT_CANDIDATES = 2 // of the strip's three slots; the third stays free for a word (E3.7)
         const val HELD_MS = 400L // how long the strip may keep painting dropped candidates while the next answer is computed (G4)
         const val MAX_QUERY = 40
-        const val FORM_TEXT_LIMIT = 128
         const val VOICE_TEXT_LIMIT = 4000 // the tap panel's text box
         const val TRANSLATE_TEXT_LIMIT = 600 // the translate box: a message, not a book (the request is a web address, so it must stay short)
         const val TRANSLATE_ECHO_MS = 500L // an update of the field this soon after our own edit is its echo

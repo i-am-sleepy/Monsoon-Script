@@ -1,5 +1,6 @@
 package com.monsoonscript.keyboard.view
 
+import com.monsoonscript.keyboard.Variant
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Paint
@@ -44,7 +45,7 @@ class VoicePanelView(context: Context, private var pal: KeyboardView.Palette) : 
     private var text = ""
     private var searching = false
     private var state = 0 // 0 idle, 1 listening, 2 working
-    private val wave = Waveform()
+    private val wave: Waveform? = if (Variant.LIVE_WAVEFORM) Waveform() else null // the lite app shows plain words instead (E5)
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
     private val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeCap = Paint.Cap.ROUND }
     private val body = TextPaint(Paint.ANTI_ALIAS_FLAG)
@@ -79,12 +80,12 @@ class VoicePanelView(context: Context, private var pal: KeyboardView.Palette) : 
     fun setState(s: Int) {
         if (state == s) return
         state = s
-        if (s == 1) wave.reset()
+        if (s == 1) wave?.reset()
         invalidate()
     }
 
     fun pushLevel(level: Float) {
-        wave.push(level)
+        wave?.push(level)
     }
 
     fun setMessage(text: String) {
@@ -102,7 +103,7 @@ class VoicePanelView(context: Context, private var pal: KeyboardView.Palette) : 
         caret = 0
         scrollY = 0f
         follow = true
-        wave.reset()
+        wave?.reset()
         pressed = NONE
     }
 
@@ -214,7 +215,7 @@ class VoicePanelView(context: Context, private var pal: KeyboardView.Palette) : 
         val cx = mic.centerX()
         val cy = mic.centerY()
         val r = mic.width() / 2
-        if (state == 1) { // a soft ring that breathes while listening
+        if (state == 1 && Variant.LIVE_WAVEFORM) { // a soft ring that breathes while listening
             val k = (sin(now / 260.0).toFloat() + 1f) / 2f
             fill.color = (pal.accent and 0x00FFFFFF) or ((40 + 50 * k).toInt() shl 24)
             c.drawCircle(cx, cy, r + dp(2f) + dp(5f) * k, fill)
@@ -226,12 +227,20 @@ class VoicePanelView(context: Context, private var pal: KeyboardView.Palette) : 
         // level display
         val wl = mic.right + dp(12f)
         val wr = insert.left - dp(12f)
-        if (state != 0 && wr > wl) wave.draw(c, wl, mic.top + dp(6f), wr, mic.bottom - dp(6f), d, pal.accent, pal.textMuted, state, now)
+        if (state != 0 && wr > wl) {
+            if (wave != null) {
+                wave.draw(c, wl, mic.top + dp(6f), wr, mic.bottom - dp(6f), d, pal.accent, pal.textMuted, state, now)
+            } else { // the lite app: plain words, drawn once
+                label.textSize = dp(15f)
+                label.color = pal.textMuted
+                c.drawText(context.getString(if (state == 1) R.string.voice_panel_listening else R.string.voice_panel_working), (wl + wr) / 2, mic.centerY() - (label.ascent() + label.descent()) / 2, label)
+            }
+        }
 
         // insert
         button(c, insert, if (canInsert) (if (pressed == INSERT) pal.accentPressed else pal.accent) else pal.special, context.getString(R.string.voice_panel_insert), if (canInsert) pal.onAccent else pal.textMuted)
 
-        if (state != 0) postInvalidateOnAnimation()
+        if (state != 0 && Variant.LIVE_WAVEFORM) postInvalidateOnAnimation()
     }
 
     private fun button(c: Canvas, rect: RectF, color: Int, text: String, textColor: Int) {

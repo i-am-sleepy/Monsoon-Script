@@ -1,5 +1,6 @@
 package com.monsoonscript.keyboard.voice
 
+import com.monsoonscript.keyboard.Variant
 import android.app.AlertDialog
 import android.content.Intent
 import android.os.Bundle
@@ -28,26 +29,30 @@ class VoiceSettingsActivity : ThemedActivity() {
         ui = SettingsUi(this)
         val page = ui.page(getString(R.string.voice_settings_title)) { finish() }
         with(ui) {
-            page.content.add(header(getString(R.string.voice_settings_engine_header)))
-            val engines = listOf(R.string.voice_engine_google, R.string.voice_engine_local).map { getString(it) }
-            page.content.add(choiceRow(getString(R.string.voice_engine_english), Prefs.VOICE_ENGINE_EN, engines, Prefs.ENGINE_GOOGLE))
-            page.content.add(choiceRow(getString(R.string.voice_engine_bangla), Prefs.VOICE_ENGINE_BN, engines, Prefs.ENGINE_GOOGLE))
+            if (Variant.LOCAL_VOICE) { // the lite app has Google voice only (E5)
+                page.content.add(header(getString(R.string.voice_settings_engine_header)))
+                val engines = listOf(R.string.voice_engine_google, R.string.voice_engine_local).map { getString(it) }
+                page.content.add(choiceRow(getString(R.string.voice_engine_english), Prefs.VOICE_ENGINE_EN, engines, Prefs.ENGINE_GOOGLE))
+                page.content.add(choiceRow(getString(R.string.voice_engine_bangla), Prefs.VOICE_ENGINE_BN, engines, Prefs.ENGINE_GOOGLE))
+            }
             page.content.add(note(getString(R.string.voice_engine_note)))
             googleBox = LinearLayout(this@VoiceSettingsActivity).apply { orientation = LinearLayout.VERTICAL }
             page.content.add(googleBox)
             page.content.add(switchRow(getString(R.string.voice_bn_punct), getString(R.string.voice_bn_punct_summary), Prefs.VOICE_BN_PUNCT, true))
-            page.content.add(header(getString(R.string.voice_models_header)))
-            modelBox = LinearLayout(this@VoiceSettingsActivity).apply { orientation = LinearLayout.VERTICAL }
-            page.content.add(modelBox)
+            if (Variant.LOCAL_VOICE) {
+                page.content.add(header(getString(R.string.voice_models_header)))
+                modelBox = LinearLayout(this@VoiceSettingsActivity).apply { orientation = LinearLayout.VERTICAL }
+                page.content.add(modelBox)
+            }
             page.content.add(navRow(getString(R.string.voice_diag_title), getString(R.string.voice_diag_summary)) { startActivity(Intent(this@VoiceSettingsActivity, VoiceDiagActivity::class.java)) })
             page.content.add(navRow(getString(R.string.voice_problems_title), getString(R.string.voice_problems_summary)) { startActivity(Intent(this@VoiceSettingsActivity, ProblemsActivity::class.java)) })
-            page.content.add(note(getString(R.string.voice_models_note)))
+            if (Variant.LOCAL_VOICE) page.content.add(note(getString(R.string.voice_models_note)))
             page.content.add(header(getString(R.string.voice_privacy_header)))
             page.content.add(switchRow(getString(R.string.voice_offline), getString(R.string.voice_offline_summary), Prefs.VOICE_OFFLINE, false))
-            page.content.add(note(getString(R.string.voice_credits, VoiceModels.ALL.joinToString("; ") { it.credit })))
+            if (Variant.LOCAL_VOICE) page.content.add(note(getString(R.string.voice_credits, VoiceModels.ALL.joinToString("; ") { it.credit })))
         }
         setContentView(page.root)
-        render()
+        if (Variant.LOCAL_VOICE) render()
         renderGoogle()
     }
 

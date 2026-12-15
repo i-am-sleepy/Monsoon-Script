@@ -4,7 +4,7 @@
 Usage (from the repo root; the argument is a checkout of wmkeyboard-data):
     python3 -I tools/pack_wm_data.py /path/to/wmkeyboard-data
 
-Writes app/src/main/assets/predict/{en,bn,rom}.mslm and third_party/wmkeyboard-data/SOURCES.md (upstream commit + sha256 of every input).
+Writes app/src/full/assets/predict/{en,bn,rom}.mslm (the lite app gets cut-down copies from tools/trim_packs.py) and third_party/wmkeyboard-data/SOURCES.md (upstream commit + sha256 of every input).
 Decisions behind the choices: DECISIONS.md D41/D42. Attribution and licenses: third_party/wmkeyboard-data/NOTICE.md.
 
 Inputs used (and nothing else):
@@ -52,7 +52,7 @@ BN_ALLOW = {"\u09AC\u09BE\u0982\u09B2\u09BE\u09A6\u09C7\u09B6", "\u09B9\u09AF\u0
             "\u09AE\u09BE\u09B2", "\u099A\u09BE\u09AA\u09BE", "\u099B\u09BE\u0997\u09B2", "\u09AA\u09BE\u0997\u09B2"}
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-OUT_DIR = os.path.join(ROOT, "app", "src", "main", "assets", "predict")
+OUT_DIR = os.path.join(ROOT, "app", "src", "full", "assets", "predict")
 SOURCES_MD = os.path.join(ROOT, "third_party", "wmkeyboard-data", "SOURCES.md")
 
 EN_WORD = re.compile(r"^[a-z]+(?:'[a-z]+)*$")
@@ -242,7 +242,7 @@ def main():
         f.write("| Input file (under `data/`) | sha256 |\n|---|---|\n")
         for p in used:
             f.write(f"| `{os.path.relpath(p, data)}` | `{sha256(p)}` |\n")
-        f.write("\n| Packed output (under `app/src/main/assets/predict/`) | bytes | sha256 |\n|---|---|---|\n")
+        f.write("\n| Packed output (under `app/src/full/assets/predict/`) | bytes | sha256 |\n|---|---|---|\n")
         for p in sorted(glob.glob(os.path.join(OUT_DIR, "*.mslm"))):
             f.write(f"| `{os.path.basename(p)}` | {os.path.getsize(p)} | `{sha256(p)}` |\n")
     for p in sorted(glob.glob(os.path.join(OUT_DIR, "*.mslm"))):

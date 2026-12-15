@@ -9,7 +9,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class BridgeTest {
-    private val file = File("src/main/assets/predict/rom2bn.bin")
+    private val file = File("src/full/assets/predict/rom2bn.bin")
     private val bridge by lazy { Bridge(Packs.rom, Packs.bn, ByteBuffer.wrap(file.readBytes())) }
 
     @Test fun committedFileIsWhatTheBuilderMakesFromTheCurrentPacks() {

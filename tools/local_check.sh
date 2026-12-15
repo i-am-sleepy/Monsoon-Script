@@ -1,11 +1,12 @@
 #!/bin/bash
 # Local compile check and test runner for a machine WITHOUT Gradle or Maven (written by claude-l; CI stays the real verdict).
-#   tools/local_check.sh compile                          compile every app Kotlin file against a real android.jar (about 1 minute)
+#   tools/local_check.sh compile                          compile every app Kotlin file against a real android.jar (about 1 minute); VARIANT=lite for the lite app (E5)
 #   tools/local_check.sh test <TestClass> [<TestClass>]   compile the app + the named tests with a tiny JUnit stand-in and run them,
 #                                                         e.g.  tools/local_check.sh test CorrectorTest ThemeSpecTest
 # The first run downloads the Kotlin compiler (85 MB) and android.jar (27 MB) from github.com into $TOOLS (default /tmp/ms-tools).
 # Tests that need Android classes at run time (not just to compile) do not work here: only the pure-Kotlin tests do.
 set -e
+VARIANT=${VARIANT:-full} # E5: the app is app/src/main + app/src/<full|lite>; the tests below are compiled against the lite sources (no password manager, nothing Gradle generates)
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 TOOLS=${TOOLS:-/tmp/ms-tools}
 KOTLIN_VER=2.0.21
@@ -25,21 +26,26 @@ JAR="$TOOLS/ap/android-35/android.jar"
 MAIN="$ROOT/app/src/main"
 
 # R.string stand-in: every string name of values/strings.xml and every R.string.x used in the code (the real R is made by Gradle)
-python3 -I - "$MAIN" "$TOOLS/R.kt" <<'PY'
+python3 -I - "$MAIN" "$ROOT/app/src/full" "$ROOT/app/src/lite" "$TOOLS/R.kt" <<'PY'
 import glob, re, sys
-main, out = sys.argv[1], sys.argv[2]
+dirs, out = sys.argv[1:4], sys.argv[4]
 names = set()
-for f in glob.glob(main + '/res/values/*.xml'):
-    names |= set(re.findall(r'<string name="([^"]+)"', open(f, encoding='utf-8').read()))
-for f in glob.glob(main + '/kotlin/**/*.kt', recursive=True):
+srcs = []
+for main in dirs:
+    for f in glob.glob(main + '/res/values/*.xml'):
+        names |= set(re.findall(r'<string name="([^"]+)"', open(f, encoding='utf-8').read()))
+    srcs += glob.glob(main + '/kotlin/**/*.kt', recursive=True)
+for f in srcs:
     names |= set(re.findall(r'(?<!android\.)R\.string\.([A-Za-z_0-9]+)', open(f, encoding='utf-8').read()))
 body = ''.join('    const val %s = 0\n' % n for n in sorted(names))
 import os
-drawables = set(re.findall(r'(?<!android\.)R\.drawable\.([A-Za-z_0-9]+)', ' '.join(open(f, encoding='utf-8').read() for f in glob.glob(main + '/kotlin/**/*.kt', recursive=True))))
-for f in glob.glob(main + '/res/drawable*/*'):
-    drawables.add(os.path.splitext(os.path.basename(f))[0])
+alltext = ' '.join(open(f, encoding='utf-8').read() for f in srcs)
+drawables = set(re.findall(r'(?<!android\.)R\.drawable\.([A-Za-z_0-9]+)', alltext))
+for main in dirs:
+    for f in glob.glob(main + '/res/drawable*/*'):
+        drawables.add(os.path.splitext(os.path.basename(f))[0])
 dbody = ''.join('    const val %s = 0\n' % n for n in sorted(drawables))
-plurals = set(re.findall(r'(?<!android\.)R\.plurals\.([A-Za-z_0-9]+)', ' '.join(open(f, encoding='utf-8').read() for f in glob.glob(main + '/kotlin/**/*.kt', recursive=True))))
+plurals = set(re.findall(r'(?<!android\.)R\.plurals\.([A-Za-z_0-9]+)', alltext))
 pbody = ''.join('    const val %s = 0\n' % n for n in sorted(plurals))
 open(out, 'w').write('package com.monsoonscript.keyboard\nobject R {\n  object string {\n' + body + '  }\n  object drawable {\n' + dbody + '  }\n  object plurals {\n' + pbody + '  }\n}\n')
 PY
@@ -60,14 +66,11 @@ compile_main() { # $1 = output dir, the rest = extra source files
   local LOG rc=0
   LOG=$(mktemp)
   rm -rf "$OUT"
-  local SRC EXTRA=("${VAULT_EXTRA[@]}")
-  if [ -n "$NO_VAULT" ]; then # running tests: the vault screens (and what opens them) are left out, their Parcelize classes cannot be built here
-    SRC=$(cd "$MAIN/kotlin" && find . -name '*.kt' -not -path './vault/*' | xargs grep -L 'keyboard\.vault\|monsoonscript\.vault\|Vault[A-Za-z]*Activity\|androidx\.')
-    EXTRA=()
-  else
-    SRC=$(cd "$MAIN/kotlin" && find . -name '*.kt')
-  fi
-  (cd "$MAIN/kotlin" && $KC -cp "$STD:$JAR" -d "$OUT" $SRC "$TOOLS/R.kt" "${EXTRA[@]}" "$@") >"$LOG" 2>&1 || rc=$?
+  local SRC EXTRA=() V=$VARIANT
+  if [ -n "$NO_VAULT" ]; then V=lite; fi # running tests: the lite sources have no password manager (its Parcelize classes cannot be built here)
+  if [ "$V" = full ]; then EXTRA=("${VAULT_EXTRA[@]}"); fi
+  SRC=$(find "$MAIN/kotlin" "$ROOT/app/src/$V/kotlin" -name '*.kt')
+  $KC -cp "$STD:$JAR" -d "$OUT" $SRC "$TOOLS/R.kt" "${EXTRA[@]}" "$@" >"$LOG" 2>&1 || rc=$?
   grep -v '^Picked up' "$LOG" | grep -v 'describeContents\|writeToParcel\|is not abstract and does not implement' || true
   if grep ': error:' "$LOG" | grep -qv 'describeContents\|writeToParcel\|is not abstract and does not implement'; then rc=1; else rc=0; fi
   rm -f "$LOG"

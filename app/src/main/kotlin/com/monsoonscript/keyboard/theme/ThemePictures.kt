@@ -1,5 +1,6 @@
 package com.monsoonscript.keyboard.theme
 
+import com.monsoonscript.keyboard.Variant
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -168,6 +169,7 @@ object ThemePictures {
      * picture (or the file is gone or damaged: then the plain background color is used).
      */
     fun backdrop(context: Context, spec: ThemeSpec, target: PictureTarget = PictureTarget.KEYS): Backdrop? {
+        if (!Variant.PICTURES) return null // the lite app has no background pictures, and with them no blur (E5)
         val (key, bitmap) = load(context, spec) ?: return null
         val intensity = spec.blurFor(target)
         return Backdrop(

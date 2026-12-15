@@ -26,7 +26,7 @@ object BridgeBuilder {
     }
 
     @JvmStatic fun main(args: Array<String>) {
-        val file = File(if (args.isNotEmpty()) args[0] else "src/main/assets/predict/rom2bn.bin")
+        val file = File(if (args.isNotEmpty()) args[0] else "src/full/assets/predict/rom2bn.bin")
         val bytes = build(Packs.rom, Packs.bn)
         file.writeBytes(bytes)
         println("wrote ${file.path}: ${bytes.size} bytes")

@@ -13,7 +13,7 @@ unicode.org is not reachable from the agent sandbox, so the same official files 
 | `CLDR-LICENSE` | https://raw.githubusercontent.com/unicode-org/cldr/main/LICENSE | |
 | `NOTO-OFL-1.1.txt` | https://raw.githubusercontent.com/googlefonts/noto-emoji/main/2D/fonts/LICENSE | |
 
-The font is NOT kept in this folder: `app/src/main/assets/emoji/NotoColorEmoji.ttf` is Noto Color Emoji v2.057 (`noto-emoji:20260911`), CBDT/CBLC bitmap format (works on every
+The font is NOT kept in this folder: `app/src/full/assets/emoji/NotoColorEmoji.ttf` is Noto Color Emoji v2.057 (`noto-emoji:20260911`), CBDT/CBLC bitmap format (works on every
 Android version we support), 10,730,124 bytes, sha256 `15671215ab769fdc7162a045d56fd7d7e477c51b04e6b3c761d914d8fdd6cc44`, from
 https://raw.githubusercontent.com/googlefonts/noto-emoji/main/2D/fonts/NotoColorEmoji.ttf (the `github.com/.../raw/...` form answers 403 in the sandbox; use raw.githubusercontent.com).
 

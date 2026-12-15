@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Words that differ in the lite app (E5, D133). Same names as in app/src/main/res/values: a flavor's value replaces the shared one. -->
+<resources>
+    <string name="app_name">Monsoon Lite</string>
+    <string name="ime_label">Monsoon Lite</string>
+    <string name="setup_status_off">Not enabled yet. Tap step 1 and turn Monsoon Lite on.</string>
+    <string name="setup_status_enabled">Enabled. Tap step 2 and pick Monsoon Lite.</string>
+    <string name="setup_status_active">Monsoon Lite is your active keyboard.</string>
+    <string name="voice_settings_summary">Microphone key (Google voice typing), Offline mode</string>
+    <string name="voice_engine_note">Hold the microphone key in the keyboard\'s top row and speak. The language follows the layout you are typing in. Voice typing is done by Google, the speech service of your phone, and needs the internet.</string>
+    <string name="voice_offline_summary">Never use the internet: this turns voice typing off, because Google voice typing needs it.</string>
+    <string name="settings_cutout_summary">Paints the bar at the bottom and, when the phone is on its side, the strip next to the camera hole with your theme color instead of black. Whether this works depends on your phone.</string>
+    <string name="clip_privacy_never">Never saved: anything copied while a password field is open, and clips that a password manager marks as sensitive (KeePassDX does).</string>
+</resources>

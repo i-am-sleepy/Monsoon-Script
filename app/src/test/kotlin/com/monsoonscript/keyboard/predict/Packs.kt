@@ -7,7 +7,7 @@ import java.nio.channels.FileChannel
 /** The real packs from the assets folder; unit tests run with the module directory (app/) as working directory. */
 object Packs {
     private fun load(name: String): LangPack {
-        val ch = RandomAccessFile(File("src/main/assets/predict/$name.mslm"), "r").channel
+        val ch = RandomAccessFile(File("src/full/assets/predict/$name.mslm"), "r").channel
         return LangPack(ch.map(FileChannel.MapMode.READ_ONLY, 0, ch.size()))
     }
 

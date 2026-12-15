@@ -1,5 +1,6 @@
 package com.monsoonscript.keyboard.theme
 
+import com.monsoonscript.keyboard.Variant
 import android.app.AlertDialog
 import android.content.ActivityNotFoundException
 import android.content.Intent
@@ -97,7 +98,7 @@ class ThemeEditActivity : ThemedActivity() {
             for (s in MAIN) page.content.add(colorRow(s))
             for (w in spec.warnings()) page.content.add(note("⚠ " + getString(warnText(w))))
             addShapeSection()
-            addPictureSection()
+            if (Variant.PICTURES) addPictureSection()
             page.content.add(buttonRow(getString(if (advanced) R.string.theme_edit_advanced_hide else R.string.theme_edit_advanced_show), null) {
                 advanced = !advanced
                 render()

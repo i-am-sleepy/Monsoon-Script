@@ -3,6 +3,13 @@
 cmake_minimum_required(VERSION 3.22.1)
 project(monsoonvoice LANGUAGES C CXX)
 
+# E5 (D133): the lite app has no offline voice engine. Its build still runs CMake, so it gets an empty library of the same name (built in a second) that
+# the app build leaves out of the APK (see app/build.gradle.kts).
+if(MONSOON_LITE)
+  add_library(monsoonvoice SHARED lite_empty.cpp)
+  return()
+endif()
+
 set(TRANSCRIBE_DIR "${CMAKE_CURRENT_LIST_DIR}/../../../../third_party/transcribe.cpp")
 set(TRANSCRIBE_BUILD_TESTS OFF CACHE BOOL "" FORCE)
 set(TRANSCRIBE_BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)

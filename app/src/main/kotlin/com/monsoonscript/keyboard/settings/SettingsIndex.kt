@@ -1,5 +1,6 @@
 package com.monsoonscript.keyboard.settings
 
+import com.monsoonscript.keyboard.Variant
 import com.monsoonscript.keyboard.R
 
 /**
@@ -63,7 +64,7 @@ internal object SettingsIndex {
         Entry(R.string.vault_title, R.string.vault_row_summary, VAULT, Icons.Kind.LOCK),
         Entry(R.string.voice_settings_title, R.string.voice_settings_summary, VOICE, Icons.Kind.MIC),
         Entry(R.string.settings_licenses, R.string.settings_licenses_summary, SettingsPageActivity.ABOUT, Icons.Kind.INFO),
-    )
+    ).filter { Variant.PASSWORDS || it.page != VAULT } // the lite app has no password manager (E5)
 
     /** The name of the page (or screen) an entry lives on. */
     fun pageName(page: String): Int = when (page) {

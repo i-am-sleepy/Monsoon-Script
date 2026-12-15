@@ -3,6 +3,10 @@ plugins {
     id("org.jetbrains.kotlin.android")
 }
 
+// E5 (D133): two apps from one source. "full" is the keyboard with everything; "lite" is a separate, much smaller app that installs next to it
+// (own application id, own name) and has no password manager, no offline voice engine, no emoji font, no background pictures / blur, no moving
+// voice waveform, and smaller word lists. What differs lives in app/src/full and app/src/lite; app/src/main is shared. See ARCHITECTURE.md "Two apps".
+
 // CI sets KEYSTORE_PATH (+ KEYSTORE_PASSWORD, KEY_ALIAS, KEY_PASSWORD) from GitHub Secrets.
 // Without them the release build falls back to the debug key (installs, but cannot update over a differently signed build).
 val releaseKeystore: String? = System.getenv("KEYSTORE_PATH")?.takeIf { it.isNotBlank() }
@@ -34,6 +38,20 @@ android {
                 path = file("src/main/cpp/CMakeLists.txt")
                 version = "3.22.1"
             }
+        }
+    }
+
+    flavorDimensions += "tier"
+    productFlavors {
+        create("full") {
+            dimension = "tier"
+        }
+        create("lite") {
+            dimension = "tier"
+            applicationIdSuffix = ".lite"
+            versionNameSuffix = "-lite"
+            // The native voice engine is not part of the lite app: its CMake project builds an empty stand-in (seconds, not minutes), which is dropped below.
+            externalNativeBuild { cmake { arguments += "-DMONSOON_LITE=ON" } }
         }
     }
 
@@ -84,22 +102,31 @@ android {
     }
 }
 
+// The lite app carries no native voice library (the empty stand-in its CMake build makes is left out).
+androidComponents {
+    onVariants(selector().withFlavor("tier" to "lite")) { variant ->
+        variant.packaging.jniLibs.excludes.add("**/libmonsoonvoice.so")
+    }
+}
+
 dependencies {
+    // Everything below up to the tests is the password manager: only the full app has it (E5, D133).
     // E1.13: the password-manager adapter (runs in its own process, D44). Brings the KeePassDX engine along; its R8 rules ride in consumer-rules.pro.
-    implementation(project(":vault"))
+    "fullImplementation"(project(":vault"))
 
     // E1.21 (D102, owner allowed): builds the content and style of Android 11+ inline Autofill suggestions (the chips in the keyboard strip).
-    implementation("androidx.autofill:autofill:1.3.0")
+    "fullImplementation"("androidx.autofill:autofill:1.3.0")
 
     // E1.29 (D111, owner allowed in D106): receives the logins another app hands over through Android's credential transfer (Credential Exchange Format).
     // Used only by the Import screen, behind one small class (CredentialTransfer). The second part is the Play-services version for phones below Android 14.
-    implementation("androidx.credentials.providerevents:providerevents:1.0.0-beta01")
-    implementation("androidx.credentials.providerevents:providerevents-play-services:1.0.0-beta01")
+    "fullImplementation"("androidx.credentials.providerevents:providerevents:1.0.0-beta01")
+    "fullImplementation"("androidx.credentials.providerevents:providerevents-play-services:1.0.0-beta01")
 
     // E1.30.4 (D113, owner allowed in D106): the vault as an Android passkey provider (Credential Manager, Android 14+). Named here on purpose: the compile
     // classpath must not depend on what the providerevents library happens to bring along.
-    implementation("androidx.credentials:credentials:1.5.0")
+    "fullImplementation"("androidx.credentials:credentials:1.5.0")
 
     // Pure-JVM unit tests for the language engines (run in CI, see .github/workflows/build.yml).
     testImplementation("junit:junit:4.13.2")
+    // The tests of the password manager's screens (app/src/testFull) run against the full app only.
 }

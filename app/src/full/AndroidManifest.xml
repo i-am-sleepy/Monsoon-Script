@@ -1,0 +1,124 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Only in the full build (E5, D133): the password manager's parts (vault screens, Autofill, passkeys) and the theme picture crop screen. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <application>
+
+        <!-- The vault as an Android Autofill service (E1.19, D100): offers logins in apps and browsers; the owner turns it on in Android's settings. -->
+        <service
+            android:name=".autofill.MonsoonAutofillService"
+            android:exported="true"
+            android:label="@string/autofill_label"
+            android:permission="android.permission.BIND_AUTOFILL_SERVICE">
+            <intent-filter>
+                <action android:name="android.service.autofill.AutofillService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.autofill"
+                android:resource="@xml/autofill_service" />
+        </service>
+
+        <!-- The vault as a passkey provider (E1.30.4, D113): Android's Credential Manager asks here for passkeys; the owner picks it in Android's settings (API 34+). -->
+        <service
+            android:name=".passkey.PasskeyProviderService"
+            android:enabled="true"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher"
+            android:label="@string/passkey_provider_label"
+            android:permission="android.permission.BIND_CREDENTIAL_PROVIDER_SERVICE">
+            <intent-filter>
+                <action android:name="android.service.credentials.CredentialProviderService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.credentials.provider"
+                android:resource="@xml/passkey_provider" />
+        </service>
+        <!-- The invisible screen behind a tap in the passkey sheet: unlock card, "confirm it's you", then the passkey is made or signed (E1.30.4). -->
+        <activity
+            android:name=".passkey.PasskeyActivity"
+            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|smallestScreenSize|uiMode|keyboard|navigation|density|fontScale|locale|layoutDirection"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+
+        <!-- The crop screen of a theme's background picture (L10); the lite build has no background pictures. -->
+        <activity
+            android:name=".theme.PictureCropActivity"
+            android:exported="false"
+            android:label="@string/theme_crop_title" />
+
+        <!-- Password vault screens (E1.13). Not exported; every one sets FLAG_SECURE itself (D43). The service they talk to lives in :vault (own process, D44). -->
+        <activity
+            android:name=".vault.VaultMainActivity"
+            android:exported="false"
+            android:label="@string/vault_title"
+            android:launchMode="singleTop"
+            android:windowSoftInputMode="adjustResize" />
+        <!-- The see-through master-password card the keyboard's password picker opens over the app in front (E1.14, D37). -->
+        <activity
+            android:name=".vault.VaultUnlockActivity"
+            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|smallestScreenSize|uiMode|keyboard|navigation|density|fontScale|locale|layoutDirection"
+            android:launchMode="singleInstance"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+        <activity
+            android:name=".vault.VaultCreateActivity"
+            android:exported="false"
+            android:label="@string/vault_create_title"
+            android:windowSoftInputMode="adjustResize" />
+        <activity
+            android:name=".vault.EntryActivity"
+            android:exported="false"
+            android:label="@string/vault_title" />
+        <activity
+            android:name=".vault.EntryEditActivity"
+            android:exported="false"
+            android:label="@string/vault_edit"
+            android:windowSoftInputMode="adjustResize" />
+        <activity
+            android:name=".vault.VaultSettingsActivity"
+            android:exported="false"
+            android:label="@string/vault_settings" />
+        <activity
+            android:name=".vault.VaultBackupsActivity"
+            android:exported="false"
+            android:label="@string/vault_backups_title" />
+        <activity
+            android:name=".vault.EntryHistoryActivity"
+            android:exported="false"
+            android:label="@string/vault_history_title" />
+        <activity
+            android:name=".vault.VaultCheckActivity"
+            android:exported="false"
+            android:label="@string/check_title" />
+        <activity
+            android:name=".vault.VaultImportActivity"
+            android:exported="false"
+            android:label="@string/import_title" />
+
+        <!-- Autofill's own screens (E1.19): the invisible one behind a tap in the dropdown, and "Search vault…". They sit in the task of the app being filled. -->
+        <activity
+            android:name=".autofill.AutofillFillActivity"
+            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|smallestScreenSize|uiMode|keyboard|navigation|density|fontScale|locale|layoutDirection"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+        <!-- The small save screen after a login was typed in another app (E1.20): its own see-through task over that app, like the unlock card. -->
+        <activity
+            android:name=".autofill.AutofillSaveActivity"
+            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|smallestScreenSize|uiMode|keyboard|navigation|density|fontScale|locale|layoutDirection"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.Translucent.NoTitleBar"
+            android:windowSoftInputMode="adjustResize|stateHidden" />
+        <activity
+            android:name=".autofill.AutofillSearchActivity"
+            android:exported="false"
+            android:label="@string/autofill_search_title"
+            android:windowSoftInputMode="adjustResize|stateVisible" />
+
+    </application>
+</manifest>

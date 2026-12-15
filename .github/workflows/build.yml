@@ -58,7 +58,7 @@ jobs:
         id: tests
         run: |
           set -o pipefail
-          gradle --stacktrace :app:testDebugUnitTest 2>&1 | tee test.log
+          gradle --stacktrace :app:testFullDebugUnitTest 2>&1 | tee test.log # the tests run against the full app (E5: flavors full + lite)
 
       - name: Build release APK
         id: build
@@ -68,7 +68,7 @@ jobs:
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
           set -o pipefail
-          gradle --stacktrace :app:assembleRelease 2>&1 | tee build.log
+          gradle --stacktrace :app:assembleRelease 2>&1 | tee build.log # both apps: full and lite (E5)
 
       - name: Publish rolling release
         if: steps.build.outcome == 'success' && github.ref == 'refs/heads/main'
@@ -76,16 +76,20 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           SIGNED: ${{ steps.sign.outputs.signed }}
         run: |
-          cp app/build/outputs/apk/release/app-release.apk MonsoonScript.apk
+          cp app/build/outputs/apk/full/release/app-full-release.apk MonsoonScript.apk
+          cp app/build/outputs/apk/lite/release/app-lite-release.apk MonsoonLite.apk
           {
             echo "Build #${{ github.run_number }} from commit ${GITHUB_SHA::7}"
+            echo
+            echo "MonsoonScript.apk = the full keyboard. MonsoonLite.apk = Monsoon Lite, a much smaller separate app that installs next to it (no passwords, no offline voice, no wallpapers)."
+            echo "Sizes: $(stat -c %s MonsoonScript.apk) / $(stat -c %s MonsoonLite.apk) bytes"
             echo
             git log -1 --pretty=%s
             echo
             echo "Signed with: $SIGNED"
           } > notes.txt
           gh release delete latest --yes --cleanup-tag 2>/dev/null || true
-          gh release create latest MonsoonScript.apk --prerelease --target "$GITHUB_SHA" \
+          gh release create latest MonsoonScript.apk MonsoonLite.apk --prerelease --target "$GITHUB_SHA" \
             --title "Latest build (#${{ github.run_number }})" --notes-file notes.txt
 
       - name: Publish CI status
@@ -105,6 +109,8 @@ jobs:
             echo "commit: $GITHUB_SHA"
             echo "signed: $SIGNED"
             echo "time: $(date -u +%FT%TZ)"
+            if [ -f MonsoonScript.apk ]; then echo "full apk bytes: $(stat -c %s MonsoonScript.apk)"; fi
+            if [ -f MonsoonLite.apk ]; then echo "lite apk bytes: $(stat -c %s MonsoonLite.apk)"; fi
             if [ "$TESTS" != "success" ] && [ -f test.log ]; then
               echo
               echo "--- test failures ---"

@@ -1,5 +1,7 @@
 package com.monsoonscript.keyboard.view
 
+import com.monsoonscript.keyboard.R
+import com.monsoonscript.keyboard.Variant
 import android.content.Context
 import android.content.res.Configuration
 import android.graphics.Canvas
@@ -191,7 +193,7 @@ class KeyboardView(context: Context) : View(context) {
     private var stripLeadCount = 0 // the language key (when on) is the first left icon: it stays at the far left edge and never moves
     private var stripLeadW = 0f
     private var stripMicW = 0f // the mic key at the far right edge
-    private val wave = Waveform()
+    private val wave: Waveform? = if (Variant.LIVE_WAVEFORM) Waveform() else null // the lite app shows plain words instead (E5)
     private var flashText: String? = null // a short message over the strip (voice errors)
     private val clearFlash = Runnable {
         flashText = null
@@ -660,7 +662,7 @@ class KeyboardView(context: Context) : View(context) {
     fun setMicState(state: Int) {
         if (micState == state) return
         micState = state
-        if (state == 1) wave.reset()
+        if (state == 1) wave?.reset()
         invalidate()
     }
 
@@ -674,7 +676,7 @@ class KeyboardView(context: Context) : View(context) {
 
     /** One voice level (0..1) for the level display in the strip. */
     fun pushMicLevel(level: Float) {
-        wave.push(level)
+        wave?.push(level)
     }
 
     fun cancelAll() {
@@ -935,7 +937,11 @@ class KeyboardView(context: Context) : View(context) {
         if (recording) {
             val l = (if (splitOn) width - splitHalfW() + padX else padX + stripLeadW) + dp(10f) // split: next to the mic, in the right half
             val r = width - padX - stripMicW - dp(10f)
-            wave.draw(canvas, l, stripH * 0.14f, r, stripH * 0.86f, resources.displayMetrics.density, pal.accent, pal.textMuted, micState, android.os.SystemClock.uptimeMillis())
+            if (wave != null) {
+                wave.draw(canvas, l, stripH * 0.14f, r, stripH * 0.86f, resources.displayMetrics.density, pal.accent, pal.textMuted, micState, android.os.SystemClock.uptimeMillis())
+            } else {
+                drawMicStatus(canvas, l, r)
+            }
         } else if (stripShown && sugCount > 0) {
             drawArrow(canvas)
             if (showSug) drawSuggestions(canvas)
@@ -952,7 +958,14 @@ class KeyboardView(context: Context) : View(context) {
         }
         flashText?.let { msg -> if (stripShown) drawFlash(canvas, msg) }
         if (popupOpen) drawLanguagePopup(canvas)
-        if (recording) postInvalidateOnAnimation() // the level display animates while the microphone is in use
+        if (recording && Variant.LIVE_WAVEFORM) postInvalidateOnAnimation() // the level display animates while the microphone is in use (the plain words of the lite app do not)
+    }
+
+    /** The lite app's level display (E5): just the words "Listening…" / "Working it out…" in the middle of the strip, drawn once, no animation. */
+    private fun drawMicStatus(c: Canvas, l: Float, r: Float) {
+        stripTextPaint.color = pal.textMuted
+        val word = context.getString(if (micState == 1) R.string.voice_panel_listening else R.string.voice_panel_working)
+        c.drawText(word, (l + r) / 2, stripH / 2 + stripBase, stripTextPaint)
     }
 
     /** The list of layouts (L4, D19) over the keys below the strip: the current one in the accent color, the one under the finger highlighted. */

@@ -78,4 +78,7 @@
     <string name="theme_crop_target_keys">Main keyboard</string>
     <string name="theme_crop_target_panels">Small windows</string>
     <string name="theme_crop_target_secondary">Secondary panels</string>
+    <!-- The password manager's row on the main screen and in the search (shown in the full build only, E5). -->
+    <string name="vault_title">Password vault</string>
+    <string name="vault_row_summary">Passwords in one encrypted KeePass file</string>
 </resources>

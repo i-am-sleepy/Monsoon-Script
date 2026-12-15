@@ -1,5 +1,6 @@
 package com.monsoonscript.keyboard.voice
 
+import com.monsoonscript.keyboard.Variant
 import android.Manifest
 import android.content.Context
 import android.content.pm.PackageManager
@@ -50,7 +51,7 @@ class VoiceInput(private val context: Context, private val host: Host) {
     /** The engine chosen for this language, or null (a message was shown) when it cannot be used right now. */
     private fun pick(l: VoiceLang): VoiceEngine? {
         val key = if (l == VoiceLang.BANGLA) Prefs.VOICE_ENGINE_BN else Prefs.VOICE_ENGINE_EN
-        if (prefs().getInt(key, Prefs.ENGINE_GOOGLE) == Prefs.ENGINE_LOCAL) {
+        if (Variant.LOCAL_VOICE && prefs().getInt(key, Prefs.ENGINE_GOOGLE) == Prefs.ENGINE_LOCAL) { // the lite app has Google voice only (E5)
             val m = VoiceModels.forLang(l)
             if (!NativeVoice.available || !VoiceModels.installed(context, m)) {
                 say(R.string.voice_err_no_model)
@@ -144,7 +145,7 @@ class VoiceInput(private val context: Context, private val host: Host) {
     /** The keyboard service is going away: also frees the local model. */
     fun release() {
         cancel()
-        local?.release()
+        if (Variant.LOCAL_VOICE) local?.release()
     }
 
     private val resetWorking = Runnable { if (!holding) setState(IDLE) }
