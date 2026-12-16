@@ -1,0 +1,52 @@
+result: success
+tests: success
+run: #159 https://github.com/i-am-sleepy/Monsoon-Script/actions/runs/49693462304
+commit: 363382022ea263283c6ca72c44fca699eba4a105
+signed: release key
+time: 2026-12-16T01:35:01Z
+full apk bytes: 29982452
+lite apk bytes: 2997826
+
+--- errors ---
+
+--- tail ---
+w: file:///home/runner/work/Monsoon-Script/Monsoon-Script/app/src/full/kotlin/com/monsoonscript/keyboard/autofill/AutofillResponses.kt:118:33 'fun setValue(p0: AutofillId, p1: AutofillValue?): Dataset.Builder' is deprecated. Deprecated in Java.
+w: file:///home/runner/work/Monsoon-Script/Monsoon-Script/app/src/full/kotlin/com/monsoonscript/keyboard/autofill/AutofillSaveActivity.kt:55:60 'static field SOFT_INPUT_ADJUST_RESIZE: Int' is deprecated. Deprecated in Java.
+w: file:///home/runner/work/Monsoon-Script/Monsoon-Script/app/src/full/kotlin/com/monsoonscript/keyboard/vault/EntryEditActivity.kt:65:73 'static field SOFT_INPUT_ADJUST_RESIZE: Int' is deprecated. Deprecated in Java.
+w: file:///home/runner/work/Monsoon-Script/Monsoon-Script/app/src/full/kotlin/com/monsoonscript/keyboard/vault/EntryHistoryActivity.kt:45:49 'fun onBackPressed(): Unit' is deprecated. Deprecated in Java.
+w: file:///home/runner/work/Monsoon-Script/Monsoon-Script/app/src/full/kotlin/com/monsoonscript/keyboard/vault/FingerprintStore.kt:7:8 'class FingerprintManager : Any' is deprecated. Deprecated in Java.
+w: file:///home/runner/work/Monsoon-Script/Monsoon-Script/app/src/full/kotlin/com/monsoonscript/keyboard/vault/VaultCreateActivity.kt:39:73 'static field SOFT_INPUT_ADJUST_RESIZE: Int' is deprecated. Deprecated in Java.
+w: file:///home/runner/work/Monsoon-Script/Monsoon-Script/app/src/full/kotlin/com/monsoonscript/keyboard/vault/VaultCreateActivity.kt:209:55 Condition is always 'false'.
+w: file:///home/runner/work/Monsoon-Script/Monsoon-Script/app/src/full/kotlin/com/monsoonscript/keyboard/vault/VaultMainActivity.kt:80:73 'static field SOFT_INPUT_ADJUST_RESIZE: Int' is deprecated. Deprecated in Java.
+w: file:///home/runner/work/Monsoon-Script/Monsoon-Script/app/src/full/kotlin/com/monsoonscript/keyboard/vault/VaultMainActivity.kt:109:73 'static field SOFT_INPUT_ADJUST_RESIZE: Int' is deprecated. Deprecated in Java.
+w: file:///home/runner/work/Monsoon-Script/Monsoon-Script/app/src/full/kotlin/com/monsoonscript/keyboard/vault/VaultMainActivity.kt:128:52 'fun onBackPressed(): Unit' is deprecated. Deprecated in Java.
+w: file:///home/runner/work/Monsoon-Script/Monsoon-Script/app/src/full/kotlin/com/monsoonscript/keyboard/vault/VaultMainActivity.kt:729:71 Condition is always 'true'.
+w: file:///home/runner/work/Monsoon-Script/Monsoon-Script/app/src/full/kotlin/com/monsoonscript/keyboard/vault/VaultMainActivity.kt:735:74 Condition is always 'true'.
+w: file:///home/runner/work/Monsoon-Script/Monsoon-Script/app/src/main/kotlin/com/monsoonscript/keyboard/settings/AppStyle.kt:38:11 'var statusBarColor: Int' is deprecated. Deprecated in Java.
+w: file:///home/runner/work/Monsoon-Script/Monsoon-Script/app/src/main/kotlin/com/monsoonscript/keyboard/settings/AppStyle.kt:39:11 'var navigationBarColor: Int' is deprecated. Deprecated in Java.
+w: file:///home/runner/work/Monsoon-Script/Monsoon-Script/app/src/main/kotlin/com/monsoonscript/keyboard/settings/AppStyle.kt:46:15 'var isStatusBarContrastEnforced: Boolean' is deprecated. Deprecated in Java.
+
+> Task :app:compileFullReleaseJavaWithJavac NO-SOURCE
+> Task :app:mergeFullReleaseGeneratedProguardFiles
+> Task :app:processFullReleaseJavaRes
+> Task :app:expandFullReleaseArtProfileWildcards
+> Task :app:mergeFullReleaseJavaResource
+> Task :app:minifyLiteReleaseWithR8
+> Task :app:compileLiteReleaseArtProfile
+> Task :app:convertShrunkResourcesToBinaryLiteRelease
+> Task :app:optimizeLiteReleaseResources
+> Task :app:packageLiteRelease
+> Task :app:createLiteReleaseApkListingFileRedirect
+> Task :app:assembleLiteRelease
+> Task :app:minifyFullReleaseWithR8
+> Task :app:convertShrunkResourcesToBinaryFullRelease
+> Task :app:compileFullReleaseArtProfile
+> Task :app:optimizeFullReleaseResources
+> Task :app:packageFullRelease
+> Task :app:createFullReleaseApkListingFileRedirect
+> Task :app:assembleFullRelease
+> Task :app:assembleRelease
+gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/build-1797384775731.json
+
+BUILD SUCCESSFUL in 1m 58s
+162 actionable tasks: 108 executed, 54 from cache
