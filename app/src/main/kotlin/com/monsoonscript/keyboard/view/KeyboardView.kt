@@ -235,6 +235,7 @@ class KeyboardView(context: Context) : View(context) {
         textAlign = Paint.Align.CENTER
         typeface = Typeface.DEFAULT_BOLD
     }
+    private val pathIcons = PathIcons()
     private val iconPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         strokeCap = Paint.Cap.ROUND
         strokeJoin = Paint.Join.ROUND
@@ -1150,11 +1151,7 @@ class KeyboardView(context: Context) : View(context) {
     private fun drawIcon(c: Canvas, path: Path, cx: Float, cy: Float, size: Float, fill: Boolean, color: Int) {
         iconPaint.color = color
         iconPaint.style = if (fill) Paint.Style.FILL_AND_STROKE else Paint.Style.STROKE
-        c.save()
-        c.translate(cx - size / 2, cy - size / 2)
-        c.scale(size, size)
-        c.drawPath(path, iconPaint)
-        c.restore()
+        pathIcons.draw(c, path, cx - size / 2, cy - size / 2, size, iconPaint) // at pixel size: see PathIcons
     }
 
     private fun drawStripIcon(c: Canvas, k: Key, r: RectF, pressed: Boolean) {
@@ -1257,12 +1254,7 @@ class KeyboardView(context: Context) : View(context) {
         val size = dp(20f)
         iconPaint.color = pal.textMuted
         iconPaint.style = Paint.Style.STROKE
-        c.save()
-        c.translate(cx - size / 2, stripH / 2 - size / 2)
-        c.scale(if (iconsPinned) -size else size, size) // a negative x scale mirrors the chevron
-        if (iconsPinned) c.translate(-1f, 0f)
-        c.drawPath(iconChevron, iconPaint)
-        c.restore()
+        pathIcons.draw(c, iconChevron, cx - size / 2, stripH / 2 - size / 2, size, iconPaint, mirror = iconsPinned)
     }
 
     /** [SUG_SLOTS] equal columns right of the arrow; the first one (the word as it is in the editor, or the best guess) is bold. */

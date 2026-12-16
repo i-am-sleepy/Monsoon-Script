@@ -98,6 +98,7 @@ class ClipboardPanelView(
         style = Paint.Style.STROKE
         strokeWidth = dp(2f)
     }
+    private val pathIcons = PathIcons()
     private val iconPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
         strokeCap = Paint.Cap.ROUND
@@ -892,11 +893,7 @@ class ClipboardPanelView(
 
     private fun drawIcon(c: Canvas, path: Path, cx: Float, cy: Float, size: Float, color: Int) {
         iconPaint.color = color
-        c.save()
-        c.translate(cx - size / 2f, cy - size / 2f)
-        c.scale(size, size)
-        c.drawPath(path, iconPaint)
-        c.restore()
+        pathIcons.draw(c, path, cx - size / 2f, cy - size / 2f, size, iconPaint) // at pixel size: see PathIcons
     }
 
     override fun computeScroll() {

@@ -74,6 +74,7 @@ class EmojiPanelView(context: Context, private var pal: KeyboardView.Palette) : 
         textSize = dp(13f)
     }
     private val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val pathIcons = PathIcons()
     private val iconPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
         strokeCap = Paint.Cap.ROUND
@@ -588,11 +589,7 @@ class EmojiPanelView(context: Context, private var pal: KeyboardView.Palette) : 
 
     private fun drawIcon(c: Canvas, path: Path, cx: Float, cy: Float, size: Float, color: Int) {
         iconPaint.color = color
-        c.save()
-        c.translate(cx - size / 2f, cy - size / 2f)
-        c.scale(size, size)
-        c.drawPath(path, iconPaint)
-        c.restore()
+        pathIcons.draw(c, path, cx - size / 2f, cy - size / 2f, size, iconPaint) // at pixel size: see PathIcons
     }
 
     private fun drawPopup(c: Canvas) {
